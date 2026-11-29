@@ -690,4 +690,226 @@ async function handleApi(req, res, pathname) {
       const clean = sanitizeProd(cur);
       const prod = Object.assign({}, config.prod);
       if (Object.keys(clean).length) prod[p.key] = clean; else delete prod[p.key];
-      await commit(Object.assign({}, config, { prod: Object.keys(prod).length ? prod : null }), 'U
+      await commit(Object.assign({}, config, { prod: Object.keys(prod).length ? prod : null }), 'Update product ' + p.key, [], []);
+      return sendJson(res, 200, currentView());
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/texts') {
+      const body = await readJson(req, 32 * 1024);
+      const T = Object.assign({}, config.texts);
+      Object.keys(body.texts || {}).forEach(function (id) {
+        const t = TEXTS.filter(function (x) { return x.id === id; })[0];
+        if (!t) throw new Error('ভুল ফিল্ড');
+        let v = String(body.texts[id] == null ? '' : body.texts[id]).trim().slice(0, t.max);
+        if (t.url) v = cleanUrl(v);
+        if (v) T[id] = v; else delete T[id];
+      });
+      await commit(Object.assign({}, config, { texts: Object.keys(T).length ? T : null }), 'Update texts', [], []);
+      return sendJson(res, 200, currentView());
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/upload') {
+      const body = await readJson(req, Math.ceil(MAX_UPLOAD_BYTES * 1.4) + 1024);
+      if (IMG_KEYS.indexOf(body.kind) === -1) return sendJson(res, 400, { error: 'ভুল ধরন' });
+      const kind = IMAGES[body.kind];
+      const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.dataUrl || ''));
+      if (!m) return sendJson(res, 400, { error: 'শুধু PNG, JPG বা WEBP ছবি দিন' });
+      const buf = Buffer.from(m[2], 'base64');
+      if (buf.length > MAX_UPLOAD_BYTES) return sendJson(res, 413, { error: 'ছবি ৩MB এর বেশি বড়' });
+      const ext = detectImage(buf);
+      if (!ext) return sendJson(res, 400, { error: 'ছবিটা ঠিক নেই' });
+      const fname = kind.prefix + '-' + Date.now() + '.' + ext;
+      const old = imgGet(config, body.kind);
+      const next = Object.assign({}, config);
+      imgSet(next, body.kind, fname);
+      await commit(next, 'Update ' + kind.prefix, [{ name: fname, buf: buf }], old ? [old] : []);
+      return sendJson(res, 200, currentView());
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/quick') {
+      const body = await readJson(req, 8 * 1024);
+      const next = Object.assign({}, config, { quick: sanitizeQuick(body.items) });
+      await commit(next, 'Update quick buttons', [], []);
+      return sendJson(res, 200, currentView());
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/banner') {
+      const body = await readJson(req, Math.ceil(MAX_UPLOAD_BYTES * 1.4) + 1024);
+      const act = body.action;
+      const list = bannerList().slice();
+      const add = [], del = [];
+      const idx = Number(body.index);
+      const readImg = function () {
+        const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.dataUrl || ''));
+        if (!m) throw new Error('শুধু PNG, JPG বা WEBP ছবি দিন');
+        const buf = Buffer.from(m[2], 'base64');
+        if (buf.length > MAX_UPLOAD_BYTES) throw new Error('ছবি ৩MB এর বেশি বড়');
+        const ext = detectImage(buf);
+        if (!ext) throw new Error('ছবিটা ঠিক নেই');
+        return { name: 'banner-' + Date.now() + '-' + Math.floor(Math.random() * 10000) + '.' + ext, buf: buf };
+      };
+      const okIdx = function (i) { return Number.isInteger(i) && i >= 0 && i < list.length; };
+      if (act === 'add') {
+        if (list.length >= MAX_BANNERS) throw new Error('সর্বোচ্চ ' + MAX_BANNERS + 'টি ব্যানার রাখা যাবে');
+        const f = readImg(); add.push(f); list.push(f.name);
+      } else if (act === 'replace') {
+        if (!okIdx(idx)) throw new Error('ব্যানার পাওয়া যায়নি');
+        const f = readImg(); add.push(f);
+        const old = list[idx]; list[idx] = f.name;
+        if (isUploaded(old)) del.push(old);
+      } else if (act === 'delete') {
+        if (list.length <= 1) throw new Error('কমপক্ষে ১টি ব্যানার রাখতে হবে');
+        if (!okIdx(idx)) throw new Error('ব্যানার পাওয়া যায়নি');
+        const old = list.splice(idx, 1)[0];
+        if (isUploaded(old)) del.push(old);
+      } else if (act === 'move') {
+        const to = idx + (body.dir === 'up' ? -1 : 1);
+        if (!okIdx(idx) || to < 0 || to >= list.length) throw new Error('সরানো যাচ্ছে না');
+        const t = list[idx]; list[idx] = list[to]; list[to] = t;
+      } else {
+        throw new Error('ভুল কাজ');
+      }
+      const next = Object.assign({}, config, { banners: list });
+      await commit(next, 'Update banners', add, del);
+      return sendJson(res, 200, currentView());
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/reset') {
+      const body = await readJson(req, 4096);
+      const next = Object.assign({}, config);
+      let del = [];
+      if (body.kind === 'packages' || body.kind === 'product') {
+        const key = body.kind === 'packages' ? 'ff' : body.key;
+        const prod = Object.assign({}, config.prod);
+        if (body.kind === 'packages') { const c = Object.assign({}, prod.ff); delete c.packages; if (Object.keys(c).length) prod.ff = c; else delete prod.ff; }
+        else delete prod[key];
+        next.prod = Object.keys(prod).length ? prod : null;
+      } else if (body.kind === 'text') {
+        const T = Object.assign({}, config.texts); delete T[body.id];
+        next.texts = Object.keys(T).length ? T : null;
+      } else if (body.kind === 'quick') {
+        next.quick = null;
+      } else if (body.kind === 'banners') {
+        del = (config.banners || []).filter(isUploaded);
+        next.banners = null;
+      } else {
+        if (IMG_KEYS.indexOf(body.kind) === -1) return sendJson(res, 400, { error: 'ভুল ধরন' });
+        const old = imgGet(config, body.kind);
+        if (old) del = [old];
+        imgSet(next, body.kind, null);
+      }
+      await commit(next, 'Reset ' + String(body.kind), [], del);
+      return sendJson(res, 200, currentView());
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/resync') {
+      ready = initStorage();
+      await ready;
+      return sendJson(res, 200, currentView());
+    }
+
+    return sendJson(res, 404, { error: 'Not found' });
+  } catch (e) {
+    if (e && e.message === 'too_large') return sendJson(res, 413, { error: 'ডাটা অনেক বড়' });
+    if (e && e.message === 'bad_json') return sendJson(res, 400, { error: 'ভুল ডাটা' });
+    return sendJson(res, 400, { error: (e && e.message) || 'কিছু একটা সমস্যা হয়েছে' });
+  }
+}
+
+const server = http.createServer((req, res) => {
+  ready.then(function () { handle(req, res); }).catch(function () {
+    try { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('500 Internal Server Error'); } catch (e) {}
+  });
+});
+
+function handle(req, res) {
+  let pathname;
+  try {
+    pathname = decodeURI(req.url.split('?')[0]);
+  } catch (e) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('400 Bad Request');
+  }
+
+  if (pathname.startsWith('/api/')) {
+    return handleApi(req, res, pathname);
+  }
+
+  if (pathname === '/admin' || pathname === '/admin/') {
+    const f = path.join(ROOT_DIR, 'admin.html');
+    return fs.readFile(f, function (err, data) {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('admin.html পাওয়া যায়নি');
+      }
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES['.html'],
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer'
+      });
+      res.end(data);
+    });
+  }
+
+  if (pathname.startsWith('/uploads/')) {
+    const name = pathname.slice('/uploads/'.length);
+    if (!SAFE_FILE.test(name)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('404 Not Found');
+    }
+    return serveFile(path.join(UPLOAD_DIR, name), res, 'public, max-age=31536000, immutable');
+  }
+
+  if (pathname === '/' || pathname === '' || pathname === '/index.html' || pathname === '/FFX.html') {
+    return sendHome(req, res);
+  }
+
+  const filePath = path.normalize(path.join(ROOT_DIR, pathname));
+  const rel = path.relative(ROOT_DIR, filePath);
+  const base = path.basename(filePath).toLowerCase();
+  const insideData = filePath === DATA_DIR || filePath.startsWith(DATA_DIR + path.sep);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('403 Forbidden');
+  }
+  if (insideData || BLOCKED_NAMES.has(base) || base.startsWith('.') || rel.split(path.sep).some(function (p) { return p === 'node_modules' || p.startsWith('.'); })) {
+    return sendHome(req, res);
+  }
+
+  fs.stat(filePath, (err, stats) => {
+    if (err || !stats.isFile()) {
+
+      return sendHome(req, res);
+    }
+    serveFile(filePath, res, 'public, max-age=3600');
+  });
+}
+
+function serveFile(filePath, res, cache) {
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+
+  const stream = fs.createReadStream(filePath);
+  stream.on('open', () => {
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', cache || 'public, max-age=3600');
+    stream.pipe(res);
+  });
+  stream.on('error', () => {
+    if (!res.headersSent) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('404 Not Found');
+    } else {
+      res.end();
+    }
+  });
+}
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Server running on port ${PORT}`);
+  if (!ADMIN_PASSWORD) console.log('⚠️  FFX-PASS সেট করা নেই — /admin লগইন বন্ধ থাকবে');
+  console.log(USE_GH ? 'Storage: GitHub (' + (GH_REPO || '?') + ' @ ' + GH_BRANCH + ')' : 'Storage: লোকাল (FFX-G সেট করা নেই)');
+});
