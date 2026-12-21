@@ -51,7 +51,7 @@
       "id": "hucv",
       "name": "Hucv",
       "title": "Vv",
-      "pill": "Vvhj",
+      "pill": "Vvhjuugvvx",
       "image": null,
       "packages": [
         {
@@ -65,7 +65,7 @@
         "https://panelbajar.com/"
       ],
       "enabled": true,
-      "delivery": "code"
+      "delivery": "manual"
     }
   ]
 }
