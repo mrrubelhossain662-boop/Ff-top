@@ -48,25 +48,6 @@
   },
   "sections": [
     {
-      "id": "diamond",
-      "name": "Diamond",
-      "title": "Diamond",
-      "pill": "২ সেকেন্ডে টপআপ",
-      "image": null,
-      "packages": [
-        {
-          "id": "pk-d9f80ea92be3",
-          "label": "100 Diamond",
-          "name": "100 Diamond",
-          "price": 20
-        }
-      ],
-      "rules": [],
-      "enabled": true,
-      "delivery": "manual",
-      "uidRequired": false
-    },
-    {
       "id": "hucv",
       "name": "Hucv",
       "title": "HUCV",
@@ -136,7 +117,6 @@
         "prod:wl",
         "prod:lu",
         "prod:in",
-        "sec:diamond",
         "sec:hucv",
         "sec:hucv-2",
         "sec:guu",
