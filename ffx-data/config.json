@@ -46,22 +46,5 @@
     "siteName": "2026 BD Rubel Topup",
     "playUrl": "https://apkadmin.com/njfbts2e9w43/.html"
   },
-  "sections": [
-    {
-      "id": "t",
-      "name": "T",
-      "title": "e.g my",
-      "pill": "1",
-      "image": "section-1797893489994-8520.jpg",
-      "packages": [
-        {
-          "label": "1",
-          "name": "Yk",
-          "price": 10
-        }
-      ],
-      "rules": [],
-      "enabled": true
-    }
-  ]
+  "sections": null
 }
