@@ -93,7 +93,7 @@ const TEXTS = [
   { id: 'playUrl', label: 'Google Play link', def: '', max: 300, url: true }
 ];
 
-function emptyCfg() { return { logo: null, ffBanner: null, banners: null, quick: null, images: null, prod: null, texts: null, sections: null }; }
+function emptyCfg() { return { logo: null, ffBanner: null, banners: null, quick: null, images: null, prod: null, texts: null, sections: null, headings: null }; }
 let config = emptyCfg();
 function imgGet(c, k) { return (k === 'logo' || k === 'ffBanner') ? c[k] : ((c.images && c.images[k]) || null); }
 function imgSet(next, k, v) {
@@ -177,6 +177,45 @@ function sanitizeSections(list) {
 function sectionList() { return Array.isArray(config.sections) ? config.sections : []; }
 function sectionImgSrc(x) { return x.image ? '/uploads/' + x.image : '/FF LIKES.jpg'; }
 
+const HEADING_REF = /^(prod:(ff|uid|wm|wl|lu|in|uc)|sec:[a-z0-9][a-z0-9-]{0,40})$/;
+function sanitizeHeading(x) {
+  if (!x || typeof x !== 'object') throw new Error('Heading-এর তথ্য ঠিক নেই');
+  const id = String(x.id || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(id)) throw new Error('Heading আইডি ঠিক নেই');
+  const title = String(x.title || '').trim().slice(0, 60);
+  if (!title) throw new Error('Heading-এর লেখা দিন');
+  const seen = {}, items = [];
+  (Array.isArray(x.items) ? x.items : []).forEach(function (r) {
+    r = String(r || '').trim().toLowerCase();
+    if (HEADING_REF.test(r) && !seen[r]) { seen[r] = 1; items.push(r); }
+  });
+  return { id: id, title: title, enabled: x.enabled !== false, items: items.slice(0, 60) };
+}
+function sanitizeHeadings(list) {
+  if (!Array.isArray(list)) throw new Error('Heading লিস্ট ঠিক নেই');
+  if (list.length > 20) throw new Error('সর্বোচ্চ ২০টি heading রাখা যাবে');
+  const seenId = {}, seenRef = {};
+  return list.map(function (x) {
+    const o = sanitizeHeading(x);
+    if (seenId[o.id]) throw new Error('একই heading দুইবার আছে');
+    seenId[o.id] = 1;
+    o.items = o.items.filter(function (r) { if (seenRef[r]) return false; seenRef[r] = 1; return true; });
+    return o;
+  });
+}
+function headingList() { return Array.isArray(config.headings) && config.headings.length ? config.headings : null; }
+function effectiveHeadings() {
+  const saved = headingList();
+  if (saved) return saved.map(function (h) { return { id: h.id, title: h.title, enabled: h.enabled !== false, items: (h.items || []).slice() }; });
+  const T = config.texts || {};
+  return [
+    { id: 'free-fire-topup', title: T.sec1 || 'FREE FIRE TOPUP', enabled: true,
+      items: PRODUCTS.filter(function (p) { return p.key !== 'uc'; }).map(function (p) { return 'prod:' + p.key; })
+        .concat(sectionList().map(function (x) { return 'sec:' + x.id; })) },
+    { id: 'uid-checker', title: T.sec2 || 'UID CHECKER', enabled: true, items: ['prod:uc'] }
+  ];
+}
+
 function sanitizeBanners(list) {
   if (!Array.isArray(list)) throw new Error('ব্যানার লিস্ট ঠিক নেই');
   if (list.length < 1) throw new Error('কমপক্ষে ১টি ব্যানার রাখতে হবে');
@@ -245,6 +284,9 @@ function loadLocal() {
       config.banners = b.length ? b : null;
     }
     if (j.quick) config.quick = sanitizeQuick(j.quick);
+    if (Array.isArray(j.headings) && j.headings.length) {
+      try { config.headings = sanitizeHeadings(j.headings); } catch (e) {}
+    }
     if (Array.isArray(j.sections) && j.sections.length) {
       try {
         const secs = sanitizeSections(j.sections);
@@ -632,15 +674,6 @@ function applyProducts(html) {
 function applyCustomSections(html, inj) {
   const secs = sectionList().filter(function (x) { return x.enabled; });
   if (!secs.length) return html;
-  const cards = secs.map(function (x) {
-    return '    <a class="card" href="#sec-' + x.id + '" data-open="sec-' + x.id + '"><div class="thumb ph"><img src="' + esc(sectionImgSrc(x)) + '" alt="' + esc(x.name) + '" loading="lazy" decoding="async"></div><p>' + esc(x.name) + '</p></a>';
-  }).join('\n');
-  const anchor = 'data-open="indonesia-server"';
-  const ai = html.indexOf(anchor);
-  if (ai >= 0) {
-    const lineEnd = html.indexOf('\n', ai);
-    html = html.slice(0, lineEnd + 1) + cards + '\n' + html.slice(lineEnd + 1);
-  }
   inj.push('window.__CUSTOM_SECTIONS = ' + JSON.stringify(secs.map(function (x) {
     return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: sectionImgSrc(x), delivery: x.delivery || 'manual', uidRequired: x.uidRequired === undefined ? x.delivery !== 'code' : !!x.uidRequired,
       packages: x.packages.map(function (pk) {
@@ -651,6 +684,32 @@ function applyCustomSections(html, inj) {
   return html;
 }
 
+function applyHeadings(html) {
+  const startMark = '<div class="sec"><h2><em>';
+  const start = html.indexOf(startMark);
+  if (start < 0) return html;
+  const end = html.indexOf('</main>', start);
+  if (end < 0) return html;
+  const region = html.slice(start, end);
+  const builtin = {};
+  PRODUCTS.forEach(function (p) {
+    const m = region.match(new RegExp('<a class="card" href="#' + p.hash + '" data-open="' + p.hash + '">[\\s\\S]*?</a>'));
+    if (m) builtin[p.key] = '    ' + m[0];
+  });
+  const secs = {};
+  sectionList().forEach(function (x) { if (x.enabled) secs[x.id] = x; });
+  const groups = effectiveHeadings().filter(function (h) { return h.enabled; }).map(function (h) {
+    const cards = h.items.map(function (r) {
+      if (r.indexOf('prod:') === 0) return builtin[r.slice(5)] || '';
+      const x = secs[r.slice(4)];
+      if (!x) return '';
+      return '    <a class="card" href="#sec-' + x.id + '" data-open="sec-' + x.id + '"><div class="thumb ph"><img src="' + esc(sectionImgSrc(x)) + '" alt="' + esc(x.name) + '" loading="lazy" decoding="async"></div><p>' + esc(x.name) + '</p></a>';
+    }).filter(Boolean);
+    if (!cards.length) return '';
+    return '  <div class="sec"><h2><em>' + esc(h.title) + '</em></h2></div>\n  <div class="grid">\n' + cards.join('\n') + '\n  </div>';
+  }).filter(Boolean);
+  return html.slice(0, start) + groups.join('\n\n') + '\n\n' + html.slice(end);
+}
 function applyTexts(html, inj) {
   const T = config.texts || {};
   if (T.siteName) {
@@ -674,6 +733,48 @@ function applyTexts(html, inj) {
   if (T.hours) html = html.split(TEXTS.filter(function (t) { return t.id === 'hours'; })[0].def).join(esc(T.hours));
   if (T.playUrl) html = html.replace('<a class="play" href="#">', '<a class="play" href="' + esc(T.playUrl) + '" target="_blank" rel="noopener noreferrer">');
   return html;
+}
+
+
+function applyLatestOrders(html) {
+  const css = '<style>'
+    + '.latest-orders{margin:18px 0 4px;background:linear-gradient(135deg,#f2fff7,#eef7ff);border:1px solid #d9f2e3;border-radius:24px;padding:18px;box-shadow:0 10px 28px rgba(16,80,50,.08)}'
+    + '.lo-head{display:flex;align-items:center;gap:14px}'
+    + '.lo-ic{width:58px;height:58px;flex:0 0 58px;border-radius:16px;background:#dcf7e5;color:#14914d;display:flex;align-items:center;justify-content:center;font-size:28px}'
+    + '.lo-head h2{margin:0;font-size:27px;line-height:1.15;color:#12352a}'
+    + '.lo-live{margin-top:5px;color:#159947;font-weight:700;font-size:15px}.lo-live i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#18b957;margin-right:7px}'
+    + '.lo-refresh{margin-left:auto;width:54px;height:54px;flex:0 0 54px;border-radius:50%;border:1px solid #cfe8d8;background:#fff;color:#14914d;font-size:27px;cursor:pointer}'
+    + '.lo-refresh.spin{animation:loSpin .7s linear infinite}@keyframes loSpin{to{transform:rotate(360deg)}}'
+    + '.lo-list{margin-top:16px;display:grid;gap:10px}'
+    + '.lo-row{display:flex;align-items:center;gap:14px;background:#fff;border-radius:18px;padding:13px 15px;box-shadow:0 4px 14px rgba(20,70,45,.05)}'
+    + '.lo-av{width:58px;height:58px;flex:0 0 58px;border-radius:50%;border:3px solid #0d7a68;background:#eefaf5;color:#0d7a68;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800}'
+    + '.lo-main{min-width:0;flex:1}.lo-top{display:flex;gap:12px;align-items:baseline}.lo-name{font-weight:800;color:#263238}.lo-date{color:#667085;font-size:14px;white-space:nowrap}'
+    + '.lo-pkg{color:#667085;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.lo-price{font-weight:800;color:#263238;white-space:nowrap}'
+    + '.lo-status{border-radius:999px;padding:7px 12px;font-weight:800;font-size:14px;white-space:nowrap;background:#fff4d6;color:#9a6a00}'
+    + '.lo-status.completed{background:#dcf7e5;color:#14914d}.lo-status.cancelled,.lo-status.rejected{background:#ffe1e1;color:#c62828}'
+    + '.lo-empty{background:#fff;border-radius:18px;padding:18px;text-align:center;color:#667085}'
+    + '@media(max-width:560px){.latest-orders{padding:14px;border-radius:20px}.lo-head h2{font-size:23px}.lo-ic{width:50px;height:50px;flex-basis:50px}.lo-refresh{width:46px;height:46px;flex-basis:46px}.lo-av{width:48px;height:48px;flex-basis:48px}.lo-row{gap:10px;padding:11px}.lo-date{font-size:12px}.lo-status{font-size:12px;padding:6px 9px}}'
+    + '</style>';
+  const box = css
+    + '<section class="latest-orders" aria-label="Latest 5 Orders">'
+    + '<div class="lo-head"><div class="lo-ic">▤</div><div><h2>Latest 5 Orders</h2>'
+    + '<div class="lo-live"><i></i>Live Updates</div></div>'
+    + '<button class="lo-refresh" id="loRefresh" type="button" aria-label="Refresh latest orders">↻</button></div>'
+    + '<div class="lo-list" id="loList"><div class="lo-empty">Loading orders...</div></div></section>'
+    + '<script>(function(){'
+    + 'var list=document.getElementById("loList"),btn=document.getElementById("loRefresh");'
+    + 'function esc(x){return String(x==null?"":x).replace(/[&<>"\']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",\'"\':"&quot;","\'":"&#39;"}[c]})}'
+    + 'function when(o){var d=o.createdAt?new Date(o.createdAt):null;if(d&&!isNaN(d))return d.toLocaleString("en-GB",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true,timeZone:"Asia/Dhaka"});return o.date||""}'
+    + 'function load(){btn.classList.add("spin");fetch("/api/latest-orders",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){'
+    + 'var a=(j&&j.orders)||[];if(!a.length){list.innerHTML=\'<div class="lo-empty">এখনো কোনো অর্ডার নেই</div>\';return}'
+    + 'list.innerHTML=a.map(function(o){var st=String(o.status||"Pending");return \'<div class="lo-row"><div class="lo-av">\'+esc(o.initial||"U")+\'</div><div class="lo-main"><div class="lo-top"><span class="lo-name">\'+esc(o.name)+\'</span><span class="lo-date">\'+esc(when(o))+\'</span></div><div class="lo-pkg">\'+esc(o.package)+\'</div></div><div class="lo-price">- \'+Number(o.price||0).toFixed(2)+\' ৳</div><div class="lo-status \'+esc(st.toLowerCase())+\'">\'+(st==="Completed"?"✓ ":"")+esc(st)+\'</div></div>\'}).join("");'
+    + '}).catch(function(){list.innerHTML=\'<div class="lo-empty">Orders load করা যায়নি</div>\'}).then(function(){btn.classList.remove("spin")})}'
+    + 'btn.addEventListener("click",load);load();setInterval(load,30000);})();</script>';
+  const mark = '<div class="sec"><h2><em>';
+  const i = html.indexOf(mark);
+  if (i < 0) return html;
+  return html.slice(0, i) + box + '\n  ' + html.slice(i);
 }
 
 function applySiteConfig(html) {
@@ -706,6 +807,8 @@ function applySiteConfig(html) {
   html = applyProducts(html);
   html = applyCustomSections(html, inj);
   html = applyTexts(html, inj);
+  html = applyHeadings(html);
+  html = applyLatestOrders(html);
   if (inj.length) html = html.replace('window.ACCOUNT_CONFIG = window.ACCOUNT_CONFIG || {};', function (m) { return m + '\n' + inj.join('\n'); });
   return html;
 }
@@ -855,6 +958,8 @@ function currentView() {
           return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stock: codes.length, stockCodes: codes };
         }) };
     }),
+    headings: effectiveHeadings(),
+    headingsCustom: !!headingList(),
     maxBanners: MAX_BANNERS,
     storage: { mode: storage.mode, ok: storage.ok, error: storage.error, repo: storage.repo, branch: storage.branch },
     persistent: USE_GH || !!process.env.DATA_DIR
@@ -870,6 +975,32 @@ function detectImage(buf) {
 
 function removeUpload(name) {
   if (name && SAFE_FILE.test(name)) fs.unlink(path.join(UPLOAD_DIR, name), function () {});
+}
+
+
+function maskedName(name) {
+  const n = String(name || '').trim();
+  if (!n) return 'U...';
+  return n.charAt(0).toUpperCase() + '...';
+}
+function latestOrders() {
+  const list = [];
+  Object.values(usersDb.users).forEach(function (u) {
+    (u.orders || []).forEach(function (o) {
+      list.push({
+        id: String(o.id || ''),
+        name: maskedName(u.name),
+        initial: maskedName(u.name).charAt(0),
+        package: String(o.package || '').slice(0, 80),
+        price: Number(o.price) || 0,
+        status: String(o.status || 'Pending').slice(0, 20),
+        date: String(o.date || ''),
+        createdAt: o.createdAt || null
+      });
+    });
+  });
+  list.sort(function (a, b) { return b.id.localeCompare(a.id); });
+  return list.slice(0, 5);
 }
 
 async function handleApi(req, res, pathname) {
@@ -908,6 +1039,9 @@ async function handleApi(req, res, pathname) {
       if (t) { delete usersDb.sessions[sessionHash(t)]; saveUsers(); }
       return sendJson(res, 200, { loggedIn: false }, { 'Set-Cookie': sessionCookie(req, '', 0) });
     }
+    if (req.method === 'GET' && pathname === '/api/latest-orders') {
+      return sendJson(res, 200, { orders: latestOrders() });
+    }
     if (req.method === 'POST' && pathname === '/api/orders') {
       const u = sessionUser(req);
       if (!u) return sendJson(res, 401, { error: 'আগে Google দিয়ে লগইন করুন' });
@@ -940,7 +1074,7 @@ async function handleApi(req, res, pathname) {
       const fmt = function (d) { return d.toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }); };
       const order = {
         id: Date.now().toString(36).toUpperCase() + crypto.randomInt(100, 1000),
-        status: 'Pending', date: fmt(now), updated: fmt(now),
+        status: 'Pending', date: fmt(now), updated: fmt(now), createdAt: now.toISOString(),
         package: name, price: price, playerId: uidRequired ? playerId : '', pay: pay
       };
       if (sec) { order.sectionId = sec.id; order.packageId = spk.id; order.sectionName = sec.name; }
@@ -1206,7 +1340,20 @@ async function handleApi(req, res, pathname) {
         list[i].enabled = !list[i].enabled;
       } else throw new Error('ভুল কাজ');
       const clean = sanitizeSections(list);
-      await commit(Object.assign({}, config, { sections: clean.length ? clean : null }), 'Update custom sections', add, del);
+      let headingsNext = config.headings;
+      const targetSecId = body.action === 'add' ? (list.length ? list[list.length - 1].id : null) : body.id;
+      const wantHeading = typeof body.headingId === 'string' && body.headingId ? body.headingId : null;
+      if (targetSecId && (wantHeading || headingList())) {
+        const hs = effectiveHeadings();
+        const ref = 'sec:' + targetSecId;
+        hs.forEach(function (h) { h.items = h.items.filter(function (r) { return r !== ref; }); });
+        if (body.action !== 'delete') {
+          const dest = hs.filter(function (h) { return h.id === wantHeading; })[0] || hs[0];
+          if (dest) dest.items.push(ref);
+        }
+        headingsNext = sanitizeHeadings(hs);
+      }
+      await commit(Object.assign({}, config, { sections: clean.length ? clean : null, headings: headingsNext }), 'Update custom sections', add, del);
       if (body.action === 'add' || body.action === 'update') {
         const target = clean.filter(function (x) { return body.action === 'add' ? x.id === clean[clean.length - 1].id : x.id === body.id; })[0];
         if (target && Array.isArray(body.packages)) {
@@ -1229,6 +1376,43 @@ async function handleApi(req, res, pathname) {
         if (usersDb.stock) delete usersDb.stock[body.id];
         touchStock(); saveUsers();
       }
+      return sendJson(res, 200, currentView());
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/headings') {
+      const body = await readJson(req, 64 * 1024);
+      const list = effectiveHeadings();
+      const idxOf = function () { return list.findIndex(function (h) { return h.id === body.id; }); };
+      const steal = function (items, selfId) {
+        list.forEach(function (h) { if (h.id !== selfId) h.items = h.items.filter(function (r) { return items.indexOf(r) === -1; }); });
+      };
+      if (body.action === 'add') {
+        if (list.length >= 20) throw new Error('সর্বোচ্চ ২০টি heading রাখা যাবে');
+        let base = String(body.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'heading';
+        let id = base, n = 2;
+        while (list.some(function (h) { return h.id === id; })) id = base + '-' + (n++);
+        const h = sanitizeHeading({ id: id, title: body.title, enabled: body.enabled !== false, items: body.items });
+        steal(h.items, id);
+        list.push(h);
+      } else if (body.action === 'update') {
+        const i = idxOf(); if (i < 0) throw new Error('Heading পাওয়া যায়নি');
+        const h = sanitizeHeading({ id: list[i].id, title: body.title, enabled: body.enabled !== false, items: body.items });
+        steal(h.items, h.id);
+        list[i] = h;
+      } else if (body.action === 'delete') {
+        const i = idxOf(); if (i < 0) throw new Error('Heading পাওয়া যায়নি');
+        const old = list.splice(i, 1)[0];
+        if (list.length) old.items.forEach(function (r) { if (list[0].items.indexOf(r) === -1) list[0].items.push(r); });
+      } else if (body.action === 'move') {
+        const i = idxOf(); const to = i + (body.dir === 'up' ? -1 : 1);
+        if (i < 0 || to < 0 || to >= list.length) throw new Error('সরানো যাচ্ছে না');
+        const t = list[i]; list[i] = list[to]; list[to] = t;
+      } else if (body.action === 'toggle') {
+        const i = idxOf(); if (i < 0) throw new Error('Heading পাওয়া যায়নি');
+        list[i].enabled = !list[i].enabled;
+      } else throw new Error('ভুল কাজ');
+      const cleanH = sanitizeHeadings(list);
+      await commit(Object.assign({}, config, { headings: cleanH.length ? cleanH : null }), 'Update headings', [], []);
       return sendJson(res, 200, currentView());
     }
 

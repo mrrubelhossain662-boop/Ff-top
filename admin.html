@@ -384,6 +384,7 @@ async function enter(){
 var SECTIONS=[
   {id:'site',title:'Site Editor',icon:'edit',render:renderSite},
   {id:'sections',title:'Add Section / Package',icon:'plus',render:renderSections},
+  {id:'headings',title:'Heading / Group',icon:'menu',render:renderHeadings},
   {id:'users',title:'All Users / Balance',icon:'grp',render:renderUsers},
   {id:'orders',title:'Orders / Approve',icon:'okc',render:renderOrders}
 ];
@@ -542,7 +543,15 @@ function drawSite(){
   if(prevIdx>=bn.length)prevIdx=0;
   function pc(p){var im=I[p.img];return '<div class="ed"><div class="s-card" data-prod="'+p.key+'"><div class="im"><img src="'+esc(im.src||im.def)+'" alt=""></div><div class="cl">'+esc(p.name)+'</div></div>'+pen('Edit '+p.name,'p:'+p.key,true)+'</div>'}
   function sec(id){return '<div class="ed s-sec"><i></i><h3>'+esc(tv(id))+'</h3>'+pen('Edit title','t:'+id)+'</div>'}
-  var top=P.filter(function(p){return p.key!=='uc'}),uc=P.filter(function(p){return p.key==='uc'});
+  function cardRef(r){
+    if(r.indexOf('prod:')===0){var pr=prodOf(r.slice(5));return pr?pc(pr):''}
+    var x=(c.customSections||[]).filter(function(y){return y.id===r.slice(4)})[0];
+    if(!x||!x.enabled)return '';
+    return '<div class="ed"><div class="s-card" data-csec="'+esc(x.id)+'"><div class="im"><img src="'+esc(x.image||'/FF LIKES.jpg')+'" alt=""></div><div class="cl">'+esc(x.name)+'</div></div>'+pen('Edit '+x.name,'cs:'+x.id,true)+'</div>';
+  }
+  var groupsHtml=(c.headings||[]).filter(function(h){return h.enabled}).map(function(h){
+    return '<div class="ed s-sec"><i></i><h3>'+esc(h.title)+'</h3>'+pen('Edit heading','h:'+h.id)+'</div><div class="s-grid">'+h.items.map(cardRef).join('')+'</div>';
+  }).join('');
   var h='';
   h+='<div class="s-hdr"><div class="s-wrap s-hd">'+
      '<div class="ed s-logo"><img src="'+esc(logo)+'" alt="">'+pen('Edit logo','logo')+'</div>'+
@@ -555,8 +564,7 @@ function drawSite(){
      '<div class="s-quick">'+q.map(function(x,i){
         return '<div class="ed"><span class="s-q"><span class="s-ic">'+svgi(QICON[i],1)+'</span><b>'+esc(x.label)+'</b></span>'+pen('Edit '+QNAME[i],'q'+i)+'</div>';
      }).join('')+'</div>'+
-     sec('sec1')+'<div class="s-grid">'+top.map(pc).join('')+(c.customSections||[]).filter(function(x){return x.enabled}).map(function(x){return '<div class="ed"><div class="s-card" data-csec="'+esc(x.id)+'"><div class="im"><img src="'+esc(x.image||'/FF LIKES.jpg')+'" alt=""></div><div class="cl">'+esc(x.name)+'</div></div>'+pen('Edit '+x.name,'cs:'+x.id,true)+'</div>'}).join('')+'</div>'+
-     sec('sec2')+'<div class="s-grid">'+uc.map(pc).join('')+'</div>'+
+     groupsHtml+
      '<div class="s-sec"><i></i><h3>POPUP</h3></div>'+
      '<div class="ed"><div class="s-pop"><img src="'+esc(I.pop.src||I.pop.def)+'" alt=""><p>'+esc(tv('pop')).replace(/\n/g,'<br>')+'</p><span class="pcl">CLOSE</span></div>'+pen('Edit popup','pop',true)+'</div>'+
      '<div class="s-ft">'+
@@ -574,6 +582,7 @@ function drawSite(){
     b.onclick=function(){
       var k=b.dataset.edit;
       if(k==='logo')editLogo();else if(k==='banners')editBanners();else if(k==='pop')editPop();
+      else if(k.indexOf('h:')===0)editHeading(k.slice(2));
       else if(k.indexOf('cs:')===0)editSection(k.slice(3));else if(k.indexOf('p:')===0)editProduct(k.slice(2));else if(k.indexOf('t:')===0)editText(k.slice(2));
       else editQuick(parseInt(k.slice(1),10));
     };
@@ -864,6 +873,100 @@ function drawProduct(b,key){
   }
 }
 
+function renderHeadings(root){
+  var box=document.createElement('div');box.style.cssText='max-width:760px;margin:0 auto;padding:16px 14px 90px';
+  root.appendChild(box);drawHeadings(box);
+}
+function headingOfRef(r){
+  return (state.cfg.headings||[]).filter(function(h){return h.items.indexOf(r)!==-1})[0]||null;
+}
+function drawHeadings(box){
+  var list=state.cfg.headings||[],ic=function(n){return icon(n,'width:16px;height:16px')};
+  box.innerHTML='';
+  var head=sc(1,'menu','Headings & groups','Write a heading text (like FREE FIRE TOPUP / UID CHECKER), then put package cards under it. Same colour and design on the home page.');
+  $('.sc-b',head).innerHTML='<button type="button" class="btn block" id="hdAdd">'+ic('plus')+'Add new heading</button>';
+  box.appendChild(head);
+  $('#hdAdd',head).onclick=function(){editHeading(null)};
+  var s=sc(2,'edit','Your headings','Edit, turn on/off, reorder or delete. Cards under a deleted heading move to the first heading.');
+  var sb=$('.sc-b',s);box.appendChild(s);
+  list.forEach(function(h,i){
+    var r=document.createElement('div');r.className='bn-row';
+    r.innerHTML='<div class="m">'+esc(h.title)+'<small>'+h.items.length+' cards under it • '+(h.enabled?'ON':'OFF')+'</small></div>'+
+      '<div class="bn-act">'+
+        '<button type="button" class="ib" data-a="addsec" title="Add section under this heading">'+ic('plus')+'</button>'+
+        '<button type="button" class="ib" data-a="edit" title="Edit">'+ic('pen')+'</button>'+
+        '<button type="button" class="ib" data-a="toggle" title="On/Off" style="'+(h.enabled?'color:var(--ok)':'color:var(--err)')+'">'+ic('okc')+'</button>'+
+        '<button type="button" class="ib" data-a="up" '+(i===0?'disabled':'')+' aria-label="Up">'+ic('up')+'</button>'+
+        '<button type="button" class="ib" data-a="down" '+(i===list.length-1?'disabled':'')+' aria-label="Down">'+ic('down')+'</button>'+
+        '<button type="button" class="ib del" data-a="del" aria-label="Delete">'+ic('trash')+'</button>'+
+      '</div>';
+    $('[data-a=addsec]',r).onclick=function(){editSection(null,h.id)};
+    $('[data-a=edit]',r).onclick=function(){editHeading(h.id)};
+    $('[data-a=toggle]',r).onclick=function(){headingCall({action:'toggle',id:h.id},box)};
+    $('[data-a=up]',r).onclick=function(){headingCall({action:'move',id:h.id,dir:'up'},box)};
+    $('[data-a=down]',r).onclick=function(){headingCall({action:'move',id:h.id,dir:'down'},box)};
+    $('[data-a=del]',r).onclick=function(){if(confirm('Delete heading "'+h.title+'"? Its cards move to the first heading.'))headingCall({action:'delete',id:h.id},box)};
+    sb.appendChild(r);
+  });
+}
+async function headingCall(body,box){
+  if(box)box.classList.add('busy');
+  try{state.cfg=await api('/api/admin/headings',body);toast('Saved, the website is updated','ok');drawSite()}
+  catch(e){toast(e.message,'bad')}
+  if(box){box.classList.remove('busy');drawHeadings(box)}
+}
+function editHeading(id){
+  var cur=id?(state.cfg.headings||[]).filter(function(h){return h.id===id})[0]:null;
+  openSheet(cur?'Edit heading':'Add new heading',function(b){
+    var ic=function(n){return icon(n,'width:16px;height:16px')};
+    var d=sc(1,'menu','Heading text','Shown on the home page in the same colour/design as FREE FIRE TOPUP');
+    $('.sc-b',d).innerHTML=
+      '<label class="lb">Heading text</label><input class="inp" id="hdTitle" maxlength="60" placeholder="e.g. FREE FIRE TOPUP">'+
+      '<label class="lb">Show on home page</label><select class="inp" id="hdEnabled"><option value="1">ON — show</option><option value="0">OFF — hide</option></select>';
+    b.appendChild(d);
+    $('#hdTitle',d).value=cur?cur.title:'';
+    $('#hdEnabled',d).value=(!cur||cur.enabled)?'1':'0';
+    var cards=(state.cfg.products||[]).map(function(pr){return {ref:'prod:'+pr.key,name:pr.name}})
+      .concat((state.cfg.customSections||[]).map(function(x){return {ref:'sec:'+x.id,name:x.name+(x.enabled?'':' (OFF)')}}));
+    var g=sc(2,'edit','Package cards under this heading','Tick the cards to put under this heading. Ticking a card moves it here from its old heading.');
+    $('.sc-b',g).innerHTML=cards.map(function(cd){
+      var on=cur&&cur.items.indexOf(cd.ref)!==-1;
+      var where=headingOfRef(cd.ref);
+      return '<label style="display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid #eef2f9;cursor:pointer">'+
+        '<input type="checkbox" data-ref="'+esc(cd.ref)+'" '+(on?'checked':'')+' style="width:18px;height:18px;accent-color:#2563eb">'+
+        '<b style="flex:1">'+esc(cd.name)+'</b><small style="color:#7a879c">'+(where?esc(where.title):'Not under any heading')+'</small></label>';
+    }).join('');
+    b.appendChild(g);
+    var act=document.createElement('div');act.className='btns';
+    act.innerHTML='<button type="button" class="btn" id="hdSave">'+ic('save')+(cur?'Save heading':'Add heading')+'</button>'+
+      (cur?'<button type="button" class="btn ghost" id="hdAddSec">'+ic('plus')+'Add new section under this heading</button>':'')+
+      (cur?'<button type="button" class="btn danger" id="hdDel">'+ic('trash')+'Delete</button>':'');
+    b.appendChild(act);
+    $('#hdSave',act).onclick=async function(){
+      var title=$('#hdTitle',d).value.trim();
+      if(!title){toast('Heading text is empty','bad');$('#hdTitle',d).focus();return}
+      var items=[];g.querySelectorAll('input[data-ref]:checked').forEach(function(cb){items.push(cb.dataset.ref)});
+      var btn=this,old=btn.innerHTML;btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+      try{
+        state.cfg=await api('/api/admin/headings',{action:cur?'update':'add',id:cur?cur.id:undefined,title:title,enabled:$('#hdEnabled',d).value==='1',items:items});
+        drawSite();closeSheet();toast('Saved, the website is updated','ok');
+        if(state.tab==='headings')show('headings');
+      }catch(e){toast(e.message,'bad');btn.disabled=false;btn.innerHTML=old}
+    };
+    var addSec=$('#hdAddSec',act);
+    if(addSec)addSec.onclick=function(){editSection(null,cur.id)};
+    var del=$('#hdDel',act);
+    if(del)del.onclick=async function(){
+      if(!confirm('Delete heading "'+cur.title+'"? Its cards move to the first heading.'))return;
+      try{
+        state.cfg=await api('/api/admin/headings',{action:'delete',id:cur.id});
+        drawSite();closeSheet();toast('Deleted','ok');
+        if(state.tab==='headings')show('headings');
+      }catch(e){toast(e.message,'bad')}
+    };
+  });
+}
+
 function renderSections(root){
   var box=document.createElement('div');box.style.cssText='max-width:760px;margin:0 auto;padding:16px 14px 90px';
   root.appendChild(box);drawSections(box);
@@ -884,7 +987,7 @@ function drawSections(box){
   list.forEach(function(x,i){
     var r=document.createElement('div');r.className='bn-row';
     r.innerHTML='<img src="'+esc(x.image||'/FF LIKES.jpg')+'" alt="">'+
-      '<div class="m">'+esc(x.name)+'<small>'+x.packages.length+' packages • '+(x.enabled?'ON':'OFF')+(x.delivery==='code'?' • Card code stock: '+x.packages.reduce(function(a,p){return a+(p.stock||0)},0):'')+' • UID '+(x.uidRequired===false?'OFF':'ON')+'</small></div>'+
+      '<div class="m">'+esc(x.name)+'<small>'+x.packages.length+' packages • '+(x.enabled?'ON':'OFF')+(x.delivery==='code'?' • Card code stock: '+x.packages.reduce(function(a,p){return a+(p.stock||0)},0):'')+' • UID '+(x.uidRequired===false?'OFF':'ON')+((function(){var h=headingOfRef('sec:'+x.id);return h?' • '+esc(h.title):''})())+'</small></div>'+
       '<div class="bn-act">'+
         '<button type="button" class="ib" data-a="edit" title="Edit">'+ic('pen')+'</button>'+
         '<button type="button" class="ib" data-a="toggle" title="On/Off" style="'+(x.enabled?'color:var(--ok)':'color:var(--err)')+'">'+ic('okc')+'</button>'+
@@ -906,11 +1009,11 @@ async function secCall(body,box){
   catch(e){toast(e.message,'bad')}
   if(box){box.classList.remove('busy');drawSections(box)}
 }
-function editSection(id){
+function editSection(id,presetHeading){
   var cur=id?(state.cfg.customSections||[]).filter(function(x){return x.id===id})[0]:null;
-  openSheet(cur?'Edit: '+cur.name:'Add new section',function(b){drawSectionForm(b,cur)});
+  openSheet(cur?'Edit: '+cur.name:'Add new section',function(b){drawSectionForm(b,cur,presetHeading)});
 }
-function drawSectionForm(b,cur){
+function drawSectionForm(b,cur,presetHeading){
   var ic=function(n){return icon(n,'width:16px;height:16px')};
   var pk=cur?cur.packages.map(function(x){return {id:x.id,label:x.label,name:x.name,price:x.price,stockCodes:(x.stockCodes||[]).join('\n')}}):[{label:'',name:'',price:'',stockCodes:''}];
   var delivery=cur&&cur.delivery==='code'?'code':'manual';
@@ -944,12 +1047,16 @@ function drawSectionForm(b,cur){
     '<label class="lb">Badge text</label><input class="inp" id="csPill" maxlength="80" placeholder="২ সেকেন্ডে টপআপ">'+
     '<label class="lb">Show on home page</label><select class="inp" id="csEnabled"><option value="1">ON — show</option><option value="0">OFF — hide</option></select>'+
     '<label class="lb">Delivery type</label><select class="inp" id="csDelivery"><option value="manual">Manual (Player ID order)</option><option value="code">Diamond Card code stock (auto code delivery)</option></select>'+
-    '<label class="lb">UID / Player ID</label><select class="inp" id="csUid"><option value="1">ON — UID দিতে হবে</option><option value="0">OFF — UID লাগবে না</option></select>';
+    '<label class="lb">UID / Player ID</label><select class="inp" id="csUid"><option value="1">ON — UID দিতে হবে</option><option value="0">OFF — UID লাগবে না</option></select>'+
+    '<label class="lb">Heading (card will show under it)</label><select class="inp" id="csHeading"><option value="">Auto / current heading</option>'+
+    (state.cfg.headings||[]).map(function(h){return '<option value="'+esc(h.id)+'">'+esc(h.title)+'</option>'}).join('')+'</select>';
   b.appendChild(d);
   $('#csName',d).value=cur?cur.name:'';$('#csTitle',d).value=cur?cur.title:'';$('#csPill',d).value=cur?cur.pill:'';
   $('#csEnabled',d).value=(!cur||cur.enabled)?'1':'0';
   $('#csDelivery',d).value=delivery;
   $('#csUid',d).value=(cur&&cur.uidRequired===false)?'0':'1';
+  var assignedHeading=cur?headingOfRef('sec:'+cur.id):null;
+  $('#csHeading',d).value=presetHeading||(state.cfg.headingsCustom&&assignedHeading?assignedHeading.id:'');
   $('#csDelivery',d).onchange=function(){sync();delivery=this.value;drawPk()};
 
   /* packages */
@@ -1009,7 +1116,7 @@ function drawSectionForm(b,cur){
     var body={
       action:cur?'update':'add',id:cur?cur.id:undefined,name:name,
       title:$('#csTitle',d).value.trim(),pill:$('#csPill',d).value.trim(),
-      enabled:$('#csEnabled',d).value==='1',delivery:delivery,uidRequired:$('#csUid',d).value==='1',
+      enabled:$('#csEnabled',d).value==='1',delivery:delivery,uidRequired:$('#csUid',d).value==='1',headingId:$('#csHeading',d).value,
       packages:pk.map(function(x){var o={id:x.id,label:x.label.trim(),name:String(x.name||'').trim(),price:Number(x.price)};
         if(delivery==='code')o.stockCodes=String(x.stockCodes||'');return o}),
       rules:$('#csRules',rb).value.split('\n').map(function(x){return x.trim()}).filter(Boolean)
@@ -1020,7 +1127,7 @@ function drawSectionForm(b,cur){
     try{
       state.cfg=await api('/api/admin/sections',body);
       drawSite();closeSheet();toast('Saved, the website is updated','ok');
-      if(state.tab==='sections')show('sections');
+      if(state.tab==='sections')show('sections');else if(state.tab==='headings')show('headings');
     }catch(e){toast(e.message,'bad');btn.disabled=false;btn.innerHTML=old}
   };
   var del=$('#csDel',act);
