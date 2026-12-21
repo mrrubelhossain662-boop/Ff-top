@@ -136,10 +136,7 @@
         "prod:wl",
         "prod:lu",
         "prod:in",
-        "sec:diamond",
-        "sec:guu",
-        "sec:hucv",
-        "sec:hucv-2"
+        "sec:diamond"
       ]
     },
     {
@@ -148,6 +145,16 @@
       "enabled": true,
       "items": [
         "prod:uc"
+      ]
+    },
+    {
+      "id": "bb",
+      "title": "Bb",
+      "enabled": true,
+      "items": [
+        "sec:hucv",
+        "sec:hucv-2",
+        "sec:guu"
       ]
     }
   ]
