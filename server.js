@@ -93,7 +93,7 @@ const TEXTS = [
   { id: 'playUrl', label: 'Google Play link', def: '', max: 300, url: true }
 ];
 
-function emptyCfg() { return { logo: null, ffBanner: null, banners: null, quick: null, images: null, prod: null, texts: null }; }
+function emptyCfg() { return { logo: null, ffBanner: null, banners: null, quick: null, images: null, prod: null, texts: null, sections: null }; }
 let config = emptyCfg();
 function imgGet(c, k) { return (k === 'logo' || k === 'ffBanner') ? c[k] : ((c.images && c.images[k]) || null); }
 function imgSet(next, k, v) {
@@ -105,6 +105,7 @@ function imgSet(next, k, v) {
 function uploadedFiles(c) {
   const out = [c.logo, c.ffBanner].concat(Array.isArray(c.banners) ? c.banners : []);
   if (c.images && typeof c.images === 'object') Object.keys(c.images).forEach(function (k) { out.push(c.images[k]); });
+  if (Array.isArray(c.sections)) c.sections.forEach(function (x) { if (x) out.push(x.image); });
   return out.filter(isUploaded);
 }
 let renderCache = null;
@@ -135,6 +136,37 @@ function sanitizeProd(c) {
   if (Array.isArray(c.rules)) o.rules = c.rules.map(function (x) { return String(x == null ? '' : x).trim().slice(0, 300); }).filter(Boolean).slice(0, 20);
   return o;
 }
+
+function sanitizeSection(x) {
+  if (!x || typeof x !== 'object') throw new Error('সেকশনের তথ্য ঠিক নেই');
+  const id = String(x.id || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(id)) throw new Error('সেকশন আইডি ঠিক নেই');
+  const name = String(x.name || '').trim().slice(0, 80);
+  if (!name) throw new Error('সেকশনের নাম দিন');
+  const o = {
+    id: id, name: name,
+    title: String(x.title || '').trim().slice(0, 80) || name.toUpperCase(),
+    pill: String(x.pill || '').trim().slice(0, 80) || '২ সেকেন্ডে টপআপ',
+    image: (typeof x.image === 'string' && SAFE_FILE.test(x.image)) ? x.image : null,
+    packages: sanitizePackages(x.packages),
+    rules: Array.isArray(x.rules) ? x.rules.map(function (r) { return String(r == null ? '' : r).trim().slice(0, 300); }).filter(Boolean).slice(0, 20) : [],
+    enabled: x.enabled !== false
+  };
+  return o;
+}
+function sanitizeSections(list) {
+  if (!Array.isArray(list)) throw new Error('সেকশন লিস্ট ঠিক নেই');
+  if (list.length > 30) throw new Error('সর্বোচ্চ ৩০টি নতুন সেকশন রাখা যাবে');
+  const seen = {};
+  return list.map(function (x) {
+    const o = sanitizeSection(x);
+    if (seen[o.id]) throw new Error('একই সেকশন দুইবার আছে');
+    seen[o.id] = 1;
+    return o;
+  });
+}
+function sectionList() { return Array.isArray(config.sections) ? config.sections : []; }
+function sectionImgSrc(x) { return x.image ? '/uploads/' + x.image : '/FF LIKES.jpg'; }
 
 function sanitizeBanners(list) {
   if (!Array.isArray(list)) throw new Error('ব্যানার লিস্ট ঠিক নেই');
@@ -204,6 +236,13 @@ function loadLocal() {
       config.banners = b.length ? b : null;
     }
     if (j.quick) config.quick = sanitizeQuick(j.quick);
+    if (Array.isArray(j.sections) && j.sections.length) {
+      try {
+        const secs = sanitizeSections(j.sections);
+        secs.forEach(function (x) { if (x.image && !fs.existsSync(path.join(UPLOAD_DIR, x.image))) x.image = null; });
+        config.sections = secs;
+      } catch (e) {}
+    }
   } catch (e) {}
   cfgVersion++;
   renderCache = null;
@@ -333,6 +372,7 @@ function allPackages() {
     const list = (P[p.key] && P[p.key].packages) || (defs[p.key] && defs[p.key].packages) || [];
     list.forEach(function (x) { out.push(x); });
   });
+  sectionList().forEach(function (x) { if (x.enabled) x.packages.forEach(function (pk) { out.push(pk); }); });
   return out;
 }
 
@@ -562,6 +602,24 @@ function applyProducts(html) {
   return html;
 }
 
+function applyCustomSections(html, inj) {
+  const secs = sectionList().filter(function (x) { return x.enabled; });
+  if (!secs.length) return html;
+  const cards = secs.map(function (x) {
+    return '    <a class="card" href="#sec-' + x.id + '" data-open="sec-' + x.id + '"><div class="thumb ph"><img src="' + esc(sectionImgSrc(x)) + '" alt="' + esc(x.name) + '" loading="lazy" decoding="async"></div><p>' + esc(x.name) + '</p></a>';
+  }).join('\n');
+  const anchor = 'data-open="indonesia-server"';
+  const ai = html.indexOf(anchor);
+  if (ai >= 0) {
+    const lineEnd = html.indexOf('\n', ai);
+    html = html.slice(0, lineEnd + 1) + cards + '\n' + html.slice(lineEnd + 1);
+  }
+  inj.push('window.__CUSTOM_SECTIONS = ' + JSON.stringify(secs.map(function (x) {
+    return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: sectionImgSrc(x), packages: x.packages, rules: x.rules };
+  })).replace(/</g, '\\u003c') + ';');
+  return html;
+}
+
 function applyTexts(html, inj) {
   const T = config.texts || {};
   if (T.siteName) {
@@ -615,6 +673,7 @@ function applySiteConfig(html) {
     }
   }
   html = applyProducts(html);
+  html = applyCustomSections(html, inj);
   html = applyTexts(html, inj);
   if (inj.length) html = html.replace('window.ACCOUNT_CONFIG = window.ACCOUNT_CONFIG || {};', function (m) { return m + '\n' + inj.join('\n'); });
   return html;
@@ -757,6 +816,9 @@ function currentView() {
     bannersCustom: !!config.banners,
     quick: config.quick || DEFAULT_QUICK,
     quickCustom: !!config.quick,
+    customSections: sectionList().map(function (x) {
+      return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: x.image ? '/uploads/' + x.image : null, packages: x.packages, rules: x.rules, enabled: x.enabled };
+    }),
     maxBanners: MAX_BANNERS,
     storage: { mode: storage.mode, ok: storage.ok, error: storage.error, repo: storage.repo, branch: storage.branch },
     persistent: USE_GH || !!process.env.DATA_DIR
@@ -856,6 +918,34 @@ async function handleApi(req, res, pathname) {
 
     if (!pathname.startsWith('/api/admin/')) return sendJson(res, 404, { error: 'Not found' });
     if (!isAuthed(req)) return sendJson(res, 401, { error: 'লগইন করুন' });
+
+    if (req.method === 'GET' && pathname === '/api/admin/users') {
+      const list = Object.values(usersDb.users).map(function (u) {
+        return { id: u.id, name: u.name || '', email: u.email || '', avatar: u.avatar || '',
+          balance: u.balance || 0, orders: (u.orders || []).length, supportPin: u.supportPin || '',
+          createdAt: u.createdAt || '', lastLogin: u.lastLogin || '',
+          transactions: (u.transactions || []).slice(0, 50) };
+      }).sort(function (a, b) { return String(b.lastLogin).localeCompare(String(a.lastLogin)); });
+      return sendJson(res, 200, { users: list, total: list.length,
+        totalBalance: Math.round(list.reduce(function (a, u) { return a + u.balance; }, 0) * 100) / 100 });
+    }
+    if (req.method === 'POST' && pathname === '/api/admin/users/balance') {
+      const body = await readJson(req, 4096);
+      const u = usersDb.users[String(body.id || '')];
+      if (!u) return sendJson(res, 404, { error: 'ইউজার পাওয়া যায়নি' });
+      const amt = Math.round(Number(body.amount) * 100) / 100;
+      if (!isFinite(amt) || amt === 0 || Math.abs(amt) > 1000000) return sendJson(res, 400, { error: 'সঠিক পরিমাণ দিন' });
+      const next = Math.round(((u.balance || 0) + amt) * 100) / 100;
+      if (next < 0) return sendJson(res, 400, { error: 'ব্যালেন্স শূন্যের নিচে নামানো যাবে না (বর্তমান ৳' + (u.balance || 0) + ')' });
+      u.balance = next;
+      u.transactions = u.transactions || [];
+      const now = new Date();
+      u.transactions.unshift({ number: 'ADM' + Date.now().toString(36).toUpperCase(), amount: amt,
+        status: amt > 0 ? 'Admin Add' : 'Admin Deduct',
+        date: now.toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }) });
+      saveUsers();
+      return sendJson(res, 200, { ok: true, id: u.id, balance: u.balance, transactions: u.transactions.slice(0, 50) });
+    }
 
     if (req.method === 'GET' && pathname === '/api/admin/config') {
       return sendJson(res, 200, currentView());
@@ -963,6 +1053,55 @@ async function handleApi(req, res, pathname) {
       }
       const next = Object.assign({}, config, { banners: list });
       await commit(next, 'Update banners', add, del);
+      return sendJson(res, 200, currentView());
+    }
+
+    if (req.method === 'POST' && pathname === '/api/admin/sections') {
+      const body = await readJson(req, Math.ceil(MAX_UPLOAD_BYTES * 1.4) + 131072);
+      const list = sectionList().map(function (x) { return Object.assign({}, x); });
+      const add = [], del = [];
+      const readImg = function () {
+        if (!body.imageDataUrl) return null;
+        const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.imageDataUrl));
+        if (!m) throw new Error('শুধু PNG, JPG বা WEBP ছবি দিন');
+        const buf = Buffer.from(m[2], 'base64');
+        if (buf.length > MAX_UPLOAD_BYTES) throw new Error('ছবি ৩MB এর বেশি বড়');
+        const ext = detectImage(buf);
+        if (!ext) throw new Error('ছবিটা ঠিক নেই');
+        const f = { name: 'section-' + Date.now() + '-' + Math.floor(Math.random() * 10000) + '.' + ext, buf: buf };
+        add.push(f);
+        return f.name;
+      };
+      const idxOf = function () { return list.findIndex(function (x) { return x.id === body.id; }); };
+      if (body.action === 'add') {
+        if (list.length >= 30) throw new Error('সর্বোচ্চ ৩০টি নতুন সেকশন রাখা যাবে');
+        let base = String(body.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'section';
+        let id = base, n = 2;
+        while (list.some(function (x) { return x.id === id; })) id = base + '-' + (n++);
+        list.push(sanitizeSection({ id: id, name: body.name, title: body.title, pill: body.pill, image: readImg(), packages: body.packages, rules: body.rules, enabled: body.enabled !== false }));
+      } else if (body.action === 'update') {
+        const i = idxOf(); if (i < 0) throw new Error('সেকশন পাওয়া যায়নি');
+        const cur = Object.assign({}, list[i]);
+        ['name', 'title', 'pill', 'packages', 'rules'].forEach(function (f) { if (f in body) cur[f] = body[f]; });
+        if (body.enabled !== undefined) cur.enabled = !!body.enabled;
+        const img = readImg();
+        if (img) { if (cur.image) del.push(cur.image); cur.image = img; }
+        else if (body.removeImage) { if (cur.image) del.push(cur.image); cur.image = null; }
+        list[i] = sanitizeSection(cur);
+      } else if (body.action === 'delete') {
+        const i = idxOf(); if (i < 0) throw new Error('সেকশন পাওয়া যায়নি');
+        const old = list.splice(i, 1)[0];
+        if (old.image) del.push(old.image);
+      } else if (body.action === 'move') {
+        const i = idxOf(); const to = i + (body.dir === 'up' ? -1 : 1);
+        if (i < 0 || to < 0 || to >= list.length) throw new Error('সরানো যাচ্ছে না');
+        const t = list[i]; list[i] = list[to]; list[to] = t;
+      } else if (body.action === 'toggle') {
+        const i = idxOf(); if (i < 0) throw new Error('সেকশন পাওয়া যায়নি');
+        list[i].enabled = !list[i].enabled;
+      } else throw new Error('ভুল কাজ');
+      const clean = sanitizeSections(list);
+      await commit(Object.assign({}, config, { sections: clean.length ? clean : null }), 'Update custom sections', add, del);
       return sendJson(res, 200, currentView());
     }
 

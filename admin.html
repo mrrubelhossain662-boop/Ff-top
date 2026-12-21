@@ -242,6 +242,20 @@ main.sm{max-width:520px;padding:0}
 .g2 .lb{margin-top:0!important}
 .rl-row .ta{min-height:72px;background:#fff}
 .bn-row{background:#f6f9ff}
+.u-wrap{max-width:980px;margin:0 auto;padding:0 16px 90px}
+.u-sum{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.u-sum .card{flex:1;min-width:140px;margin:0;text-align:center}
+.u-sum b{font-size:20px;display:block}.u-sum small{color:var(--mu);font-weight:600}
+.u-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.u-av{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#e8f0fe;border:1px solid var(--bd);display:grid;place-items:center;color:var(--v);flex-shrink:0;overflow:hidden}
+.u-av img{width:100%;height:100%;object-fit:cover}
+.u-info{flex:1;min-width:170px}.u-info b{display:block}.u-info small{color:var(--mu);display:block;word-break:break-all}
+.u-bal{font-weight:800;font-size:17px;color:var(--v);white-space:nowrap}
+.u-ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%}
+.u-ctl .inp{width:130px;height:42px}
+.u-tx{width:100%;border-top:1px dashed var(--bd);padding-top:10px;font-size:13px}
+.u-tx div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;color:var(--mu)}
+.u-tx b{color:var(--tx)}
 </style>
 </head>
 <body>
@@ -368,7 +382,9 @@ async function enter(){
 }
 
 var SECTIONS=[
-  {id:'site',title:'Site Editor',icon:'edit',render:renderSite}
+  {id:'site',title:'Site Editor',icon:'edit',render:renderSite},
+  {id:'sections',title:'Add Section / Package',icon:'plus',render:renderSections},
+  {id:'users',title:'All Users / Balance',icon:'grp',render:renderUsers}
 ];
 
 function openMenu(){
@@ -538,7 +554,7 @@ function drawSite(){
      '<div class="s-quick">'+q.map(function(x,i){
         return '<div class="ed"><span class="s-q"><span class="s-ic">'+svgi(QICON[i],1)+'</span><b>'+esc(x.label)+'</b></span>'+pen('Edit '+QNAME[i],'q'+i)+'</div>';
      }).join('')+'</div>'+
-     sec('sec1')+'<div class="s-grid">'+top.map(pc).join('')+'</div>'+
+     sec('sec1')+'<div class="s-grid">'+top.map(pc).join('')+(c.customSections||[]).filter(function(x){return x.enabled}).map(function(x){return '<div class="ed"><div class="s-card" data-csec="'+esc(x.id)+'"><div class="im"><img src="'+esc(x.image||'/FF LIKES.jpg')+'" alt=""></div><div class="cl">'+esc(x.name)+'</div></div>'+pen('Edit '+x.name,'cs:'+x.id,true)+'</div>'}).join('')+'</div>'+
      sec('sec2')+'<div class="s-grid">'+uc.map(pc).join('')+'</div>'+
      '<div class="s-sec"><i></i><h3>POPUP</h3></div>'+
      '<div class="ed"><div class="s-pop"><img src="'+esc(I.pop.src||I.pop.def)+'" alt=""><p>'+esc(tv('pop')).replace(/\n/g,'<br>')+'</p><span class="pcl">CLOSE</span></div>'+pen('Edit popup','pop',true)+'</div>'+
@@ -557,11 +573,12 @@ function drawSite(){
     b.onclick=function(){
       var k=b.dataset.edit;
       if(k==='logo')editLogo();else if(k==='banners')editBanners();else if(k==='pop')editPop();
-      else if(k.indexOf('p:')===0)editProduct(k.slice(2));else if(k.indexOf('t:')===0)editText(k.slice(2));
+      else if(k.indexOf('cs:')===0)editSection(k.slice(3));else if(k.indexOf('p:')===0)editProduct(k.slice(2));else if(k.indexOf('t:')===0)editText(k.slice(2));
       else editQuick(parseInt(k.slice(1),10));
     };
   });
   siteRoot.querySelectorAll('[data-prod]').forEach(function(cd){cd.onclick=function(){editProduct(cd.dataset.prod)}});
+  siteRoot.querySelectorAll('[data-csec]').forEach(function(cd){cd.onclick=function(){editSection(cd.dataset.csec)}});
   siteRoot.querySelectorAll('.s-dots i').forEach(function(d){
     d.onclick=function(){
       prevIdx=parseInt(d.dataset.i,10);
@@ -845,6 +862,165 @@ function drawProduct(b,key){
   }
 }
 
+function renderSections(root){
+  var box=document.createElement('div');box.style.cssText='max-width:760px;margin:0 auto;padding:16px 14px 90px';
+  root.appendChild(box);drawSections(box);
+}
+function drawSections(box){
+  var list=state.cfg.customSections||[],ic=function(n){return icon(n,'width:16px;height:16px')};
+  box.innerHTML='';
+  var head=sc(1,'plus','Sections & packages','Add a new section like FF Likes / UID Topup (BD). It shows on the home page like the other sections.');
+  $('.sc-b',head).innerHTML='<button type="button" class="btn block" id="csAdd">'+ic('plus')+'Add new section</button>';
+  box.appendChild(head);
+  $('#csAdd',head).onclick=function(){editSection(null)};
+  if(!list.length){
+    var e=sc(2,'edit','No new section yet','Your added sections will appear here for edit, on/off and reorder.');
+    box.appendChild(e);return;
+  }
+  var s=sc(2,'edit','Your sections','Edit, turn on/off, reorder or delete. Changes save right away.');
+  var sb=$('.sc-b',s);box.appendChild(s);
+  list.forEach(function(x,i){
+    var r=document.createElement('div');r.className='bn-row';
+    r.innerHTML='<img src="'+esc(x.image||'/FF LIKES.jpg')+'" alt="">'+
+      '<div class="m">'+esc(x.name)+'<small>'+x.packages.length+' packages • '+(x.enabled?'ON':'OFF')+'</small></div>'+
+      '<div class="bn-act">'+
+        '<button type="button" class="ib" data-a="edit" title="Edit">'+ic('pen')+'</button>'+
+        '<button type="button" class="ib" data-a="toggle" title="On/Off" style="'+(x.enabled?'color:var(--ok)':'color:var(--err)')+'">'+ic('okc')+'</button>'+
+        '<button type="button" class="ib" data-a="up" '+(i===0?'disabled':'')+' aria-label="Up">'+ic('up')+'</button>'+
+        '<button type="button" class="ib" data-a="down" '+(i===list.length-1?'disabled':'')+' aria-label="Down">'+ic('down')+'</button>'+
+        '<button type="button" class="ib del" data-a="del" aria-label="Delete">'+ic('trash')+'</button>'+
+      '</div>';
+    $('[data-a=edit]',r).onclick=function(){editSection(x.id)};
+    $('[data-a=toggle]',r).onclick=function(){secCall({action:'toggle',id:x.id},box)};
+    $('[data-a=up]',r).onclick=function(){secCall({action:'move',id:x.id,dir:'up'},box)};
+    $('[data-a=down]',r).onclick=function(){secCall({action:'move',id:x.id,dir:'down'},box)};
+    $('[data-a=del]',r).onclick=function(){if(confirm('Delete section "'+x.name+'"?'))secCall({action:'delete',id:x.id},box)};
+    sb.appendChild(r);
+  });
+}
+async function secCall(body,box){
+  if(box)box.classList.add('busy');
+  try{state.cfg=await api('/api/admin/sections',body);toast('Saved, the website is updated','ok');drawSite()}
+  catch(e){toast(e.message,'bad')}
+  if(box){box.classList.remove('busy');drawSections(box)}
+}
+function editSection(id){
+  var cur=id?(state.cfg.customSections||[]).filter(function(x){return x.id===id})[0]:null;
+  openSheet(cur?'Edit: '+cur.name:'Add new section',function(b){drawSectionForm(b,cur)});
+}
+function drawSectionForm(b,cur){
+  var ic=function(n){return icon(n,'width:16px;height:16px')};
+  var pk=cur?cur.packages.map(function(x){return {label:x.label,name:x.name,price:x.price}}):[{label:'',name:'',price:''}];
+  var pendingImg=null,removeImg=false;
+  b.innerHTML='';
+  /* picture */
+  var p1=sc(1,'img','Picture','Shown on the home card and at the top of this section page. Square (1:1) works best.');
+  $('.sc-b',p1).innerHTML='<div class="imgrow"><div class="prev"><img id="csPrev" alt=""><span class="tag">'+(cur&&cur.image?'Current':'Default')+'</span></div>'+
+    '<div class="imgctl"><label class="drop"><input type="file" accept="image/png,image/jpeg,image/webp" hidden id="csFile">Choose an image or drop it here<small>PNG / JPG / WEBP, max 3MB</small></label>'+
+    (cur&&cur.image?'<div class="btns"><button type="button" class="btn ghost sm" id="csRmImg">Remove image</button></div>':'')+'</div></div>';
+  b.appendChild(p1);
+  var prev=$('#csPrev',p1);prev.src=(cur&&cur.image)||'/FF LIKES.jpg';
+  var drop=$('.drop',p1);
+  async function pick(f){
+    if(!f)return;
+    try{pendingImg=await prepImage(f,800,true);removeImg=false;prev.src=pendingImg;$('.tag',p1).textContent='New (not saved)'}
+    catch(e){toast(e.message,'bad')}
+  }
+  $('#csFile',p1).onchange=function(){pick(this.files[0]);this.value=''};
+  ['dragenter','dragover'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('over')})});
+  ['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('over')})});
+  drop.addEventListener('drop',function(e){pick(e.dataTransfer.files[0])});
+  var rm=$('#csRmImg',p1);
+  if(rm)rm.onclick=function(){pendingImg=null;removeImg=true;prev.src='/FF LIKES.jpg';$('.tag',p1).textContent='Will remove'};
+
+  /* names */
+  var d=sc(2,'edit','Names & badge','Texts shown for this section, like the other sections');
+  $('.sc-b',d).innerHTML=
+    '<label class="lb">Card name</label><input class="inp" id="csName" maxlength="80" placeholder="e.g. FF Likes">'+
+    '<label class="lb">Page title</label><input class="inp" id="csTitle" maxlength="80" placeholder="e.g. FF LIKES">'+
+    '<label class="lb">Badge text</label><input class="inp" id="csPill" maxlength="80" placeholder="২ সেকেন্ডে টপআপ">'+
+    '<label class="lb">Show on home page</label><select class="inp" id="csEnabled"><option value="1">ON — show</option><option value="0">OFF — hide</option></select>';
+  b.appendChild(d);
+  $('#csName',d).value=cur?cur.name:'';$('#csTitle',d).value=cur?cur.title:'';$('#csPill',d).value=cur?cur.pill:'';
+  $('#csEnabled',d).value=(!cur||cur.enabled)?'1':'0';
+
+  /* packages */
+  var pb=sc(3,'wal','Packages & prices','These show on the section page, same as other sections');
+  var pbody=$('.sc-b',pb);b.appendChild(pb);
+  var sync=function(){pbody.querySelectorAll('.pk-row').forEach(function(r,i){
+    pk[i].label=$('[data-f=label]',r).value;pk[i].name=$('[data-f=name]',r).value;pk[i].price=$('[data-f=price]',r).value})};
+  var drawPk=function(){
+    pbody.innerHTML='<div id="csPkRows"></div><button type="button" class="btn ghost block" id="csPkAdd">'+ic('plus')+'Add package</button>';
+    var rows=$('#csPkRows',pbody);
+    pk.forEach(function(x,i){
+      var r=document.createElement('div');r.className='pk-row';
+      r.innerHTML='<div class="rowhd"><b><span class="rn">Package '+(i+1)+'</span></b><div class="rowact">'+
+          '<button type="button" class="ib" data-a="up" '+(i===0?'disabled':'')+' aria-label="Up">'+ic('up')+'</button>'+
+          '<button type="button" class="ib" data-a="down" '+(i===pk.length-1?'disabled':'')+' aria-label="Down">'+ic('down')+'</button>'+
+          '<button type="button" class="ib del" data-a="del" '+(pk.length<=1?'disabled':'')+' aria-label="Delete">'+ic('trash')+'</button></div></div>'+
+        '<label class="lb">Package name</label><input class="inp" data-f="label" placeholder="e.g. 100 Diamond" maxlength="140">'+
+        '<div class="g2"><div><label class="lb">Price (BDT)</label><input class="inp" data-f="price" inputmode="decimal" placeholder="85"></div>'+
+        '<div><label class="lb">Order name <span class="opt">(optional)</span></label><input class="inp" data-f="name" placeholder="Same as name" maxlength="100"></div></div>';
+      $('[data-f=label]',r).value=x.label;$('[data-f=price]',r).value=x.price;$('[data-f=name]',r).value=(x.name&&x.name!==x.label)?x.name:'';
+      $('[data-a=up]',r).onclick=function(){sync();var t=pk[i];pk[i]=pk[i-1];pk[i-1]=t;drawPk()};
+      $('[data-a=down]',r).onclick=function(){sync();var t=pk[i];pk[i]=pk[i+1];pk[i+1]=t;drawPk()};
+      $('[data-a=del]',r).onclick=function(){if(confirm('Delete this package?')){sync();pk.splice(i,1);drawPk()}};
+      rows.appendChild(r);
+    });
+    $('#csPkAdd',pbody).onclick=function(){
+      sync();if(pk.length>=40){toast('Maximum 40 packages','bad');return}
+      pk.push({label:'',name:'',price:''});drawPk();
+      var L=pbody.querySelectorAll('.pk-row [data-f=label]');L[L.length-1].focus();
+    };
+  };
+  drawPk();
+
+  /* rules */
+  var rb=sc(4,'okc','Rules','Shown on this section page (one rule per line)');
+  $('.sc-b',rb).innerHTML='<textarea class="ta" id="csRules" maxlength="6000" placeholder="সঠিক প্লেয়ার আইডি দিয়ে অর্ডার করুন।"></textarea>';
+  b.appendChild(rb);
+  $('#csRules',rb).value=cur?(cur.rules||[]).join('\n'):'';
+
+  var act=document.createElement('div');act.className='btns';
+  act.innerHTML='<button type="button" class="btn" id="csSave">'+ic('save')+(cur?'Save section':'Add section')+'</button>'+
+    (cur?'<button type="button" class="btn danger" id="csDel">'+ic('trash')+'Delete</button>':'');
+  b.appendChild(act);
+  $('#csSave',act).onclick=async function(){
+    sync();
+    var name=$('#csName',d).value.trim();
+    if(!name){toast('Section name is empty','bad');$('#csName',d).focus();return}
+    for(var i=0;i<pk.length;i++){
+      if(!pk[i].label.trim()){toast('Package '+(i+1)+': name is empty','bad');return}
+      if(String(pk[i].price).trim()===''||!isFinite(Number(pk[i].price))||Number(pk[i].price)<0){toast('Package '+(i+1)+': enter a valid price','bad');return}
+    }
+    var body={
+      action:cur?'update':'add',id:cur?cur.id:undefined,name:name,
+      title:$('#csTitle',d).value.trim(),pill:$('#csPill',d).value.trim(),
+      enabled:$('#csEnabled',d).value==='1',
+      packages:pk.map(function(x){return {label:x.label.trim(),name:String(x.name||'').trim(),price:Number(x.price)}}),
+      rules:$('#csRules',rb).value.split('\n').map(function(x){return x.trim()}).filter(Boolean)
+    };
+    if(pendingImg)body.imageDataUrl=pendingImg;
+    if(removeImg)body.removeImage=true;
+    var btn=this,old=btn.innerHTML;btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+    try{
+      state.cfg=await api('/api/admin/sections',body);
+      drawSite();closeSheet();toast('Saved, the website is updated','ok');
+      if(state.tab==='sections')show('sections');
+    }catch(e){toast(e.message,'bad');btn.disabled=false;btn.innerHTML=old}
+  };
+  var del=$('#csDel',act);
+  if(del)del.onclick=async function(){
+    if(!confirm('Delete section "'+cur.name+'"?'))return;
+    try{
+      state.cfg=await api('/api/admin/sections',{action:'delete',id:cur.id});
+      drawSite();closeSheet();toast('Deleted','ok');
+      if(state.tab==='sections')show('sections');
+    }catch(e){toast(e.message,'bad')}
+  };
+}
+
+
 (async function(){
   var t=loadToken();
   if(t){
@@ -853,6 +1029,54 @@ function drawProduct(b,key){
   }
   $('#login').classList.remove('hidden');
 })();
+
+function renderUsers(root){
+  var wrap=document.createElement('div');wrap.className='u-wrap';root.appendChild(wrap);
+  wrap.innerHTML='<div class="u-sum"><div class="card"><b id="uTotal">…</b><small>মোট ইউজার</small></div>'
+    +'<div class="card"><b id="uBal">…</b><small>মোট ব্যালেন্স</small></div></div>'
+    +'<input class="inp" id="uSearch" placeholder="নাম / ইমেইল / PIN দিয়ে খুঁজুন" style="margin-bottom:14px">'
+    +'<div id="uList"><div class="soon">লোড হচ্ছে…</div></div>';
+  var all=[];
+  function draw(){
+    var q=($('#uSearch').value||'').toLowerCase().trim();
+    var list=all.filter(function(u){return !q||(u.name+' '+u.email+' '+u.supportPin).toLowerCase().indexOf(q)>=0});
+    var box=$('#uList');box.innerHTML=list.length?'':'<div class="soon">কোনো ইউজার পাওয়া যায়নি</div>';
+    list.forEach(function(u){
+      var c=document.createElement('div');c.className='card';
+      var tx=(u.transactions||[]).slice(0,10).map(function(x){
+        return '<div><span>'+esc(x.date||'')+' · '+esc(x.status||'')+'</span><b>'+(x.amount>0?'+':'')+'৳'+esc(x.amount)+'</b></div>'}).join('');
+      c.innerHTML='<div class="u-row"><div class="u-av">'+(u.avatar?'<img src="'+esc(u.avatar)+'" alt="">':icon('user'))+'</div>'
+        +'<div class="u-info"><b>'+esc(u.name||'—')+'</b><small>'+esc(u.email)+'</small>'
+        +'<small>Orders: '+u.orders+' · PIN: '+esc(u.supportPin)+'</small></div>'
+        +'<div class="u-bal">৳'+esc(u.balance)+'</div>'
+        +'<div class="u-ctl"><input class="inp amt" type="number" min="1" placeholder="পরিমাণ ৳">'
+        +'<button type="button" class="btn sm add">+ বাড়ান</button>'
+        +'<button type="button" class="btn sm danger sub">− কমান</button>'
+        +'<button type="button" class="btn sm ghost hist">লেনদেন</button></div>'
+        +'<div class="u-tx hidden">'+(tx||'কোনো লেনদেন নেই')+'</div></div>';
+      $('.hist',c).onclick=function(){$('.u-tx',c).classList.toggle('hidden')};
+      function adjust(sign,btn){
+        var amt=Number($('.amt',c).value);
+        if(!amt||amt<=0){toast('পরিমাণ দিন','bad');return}
+        if(!confirm(u.name+'-এর ব্যালেন্স '+(sign>0?'৳'+amt+' বাড়াবেন':'৳'+amt+' কমাবেন')+'?'))return;
+        btn.disabled=true;
+        api('/api/admin/users/balance',{id:u.id,amount:sign*amt}).then(function(r){
+          u.balance=r.balance;u.transactions=r.transactions;toast('হয়ে গেছে, নতুন ব্যালেন্স ৳'+r.balance,'ok');load();
+        }).catch(function(e){toast(e.message,'bad');btn.disabled=false});
+      }
+      $('.add',c).onclick=function(){adjust(1,this)};
+      $('.sub',c).onclick=function(){adjust(-1,this)};
+      box.appendChild(c);
+    });
+  }
+  function load(){
+    api('/api/admin/users').then(function(r){
+      all=r.users;$('#uTotal').textContent=r.total;$('#uBal').textContent='৳'+r.totalBalance;draw();
+    }).catch(function(e){$('#uList').innerHTML='<div class="soon">'+esc(e.message)+'</div>'});
+  }
+  $('#uSearch').oninput=draw;
+  load();
+}
 })();
 </script>
 </body>
