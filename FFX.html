@@ -3532,7 +3532,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   window.addEventListener('authchange',upd);
   function render(x){
     cur=x;sel={name:'',price:0,pay:'Wallet Pay',packageId:'',stock:null};
-    document.getElementById('csAccBox').hidden=(x.delivery==='code');
+    document.getElementById('csAccBox').hidden=(x.uidRequired===false||(x.uidRequired===undefined&&x.delivery==='code'));
     document.getElementById('csImg').src=x.image;document.getElementById('csImg').alt=x.name;
     document.getElementById('csTitle').textContent=x.title||x.name;
     document.getElementById('csPill').textContent=x.pill||'';
@@ -3584,8 +3584,9 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=uidInp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(cur&&cur.delivery==='code'&&!(sel.stock>0)){toast('এই প্যাকেজের stock শেষ');return;}
-    if(!(cur&&cur.delivery==='code')&&uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');uidInp.focus();return;}
-    if(typeof window.submitOrder==='function')window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid,sectionId:cur?cur.id:'',packageId:sel.packageId},toast);
+    var needUid=!(cur&&(cur.uidRequired===false||(cur.uidRequired===undefined&&cur.delivery==='code')));
+    if(needUid&&uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');uidInp.focus();return;}
+    if(typeof window.submitOrder==='function')window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:needUid?uid:'',sectionId:cur?cur.id:'',packageId:sel.packageId},toast);
     else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   window.addEventListener('hashchange',function(){setTimeout(route,0)});

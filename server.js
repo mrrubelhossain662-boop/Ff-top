@@ -158,7 +158,8 @@ function sanitizeSection(x) {
     packages: sanitizePackages(x.packages),
     rules: Array.isArray(x.rules) ? x.rules.map(function (r) { return String(r == null ? '' : r).trim().slice(0, 300); }).filter(Boolean).slice(0, 20) : [],
     enabled: x.enabled !== false,
-    delivery: x.delivery === 'code' ? 'code' : 'manual'
+    delivery: x.delivery === 'code' ? 'code' : 'manual',
+    uidRequired: x.uidRequired === undefined ? x.delivery !== 'code' : !!x.uidRequired
   };
   return o;
 }
@@ -641,7 +642,7 @@ function applyCustomSections(html, inj) {
     html = html.slice(0, lineEnd + 1) + cards + '\n' + html.slice(lineEnd + 1);
   }
   inj.push('window.__CUSTOM_SECTIONS = ' + JSON.stringify(secs.map(function (x) {
-    return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: sectionImgSrc(x), delivery: x.delivery || 'manual',
+    return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: sectionImgSrc(x), delivery: x.delivery || 'manual', uidRequired: x.uidRequired === undefined ? x.delivery !== 'code' : !!x.uidRequired,
       packages: x.packages.map(function (pk) {
         return { id: pk.id, label: pk.label, name: pk.name, price: pk.price,
           stock: x.delivery === 'code' ? stockCount(x.id, pk.id) : null };
@@ -848,7 +849,7 @@ function currentView() {
     quickCustom: !!config.quick,
     customSections: sectionList().map(function (x) {
       return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: x.image ? '/uploads/' + x.image : null,
-        delivery: x.delivery || 'manual', rules: x.rules, enabled: x.enabled,
+        delivery: x.delivery || 'manual', uidRequired: x.uidRequired === undefined ? x.delivery !== 'code' : !!x.uidRequired, rules: x.rules, enabled: x.enabled,
         packages: x.packages.map(function (pk) {
           const codes = stockBox(x.id, pk.id, false).slice();
           return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stock: codes.length, stockCodes: codes };
@@ -923,7 +924,8 @@ async function handleApi(req, res, pathname) {
         name = spk.name; price = Number(spk.price);
       }
       const isCode = !!(sec && sec.delivery === 'code');
-      if (!isCode && playerId.length < 6) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
+      const uidRequired = sec ? (sec.uidRequired === undefined ? !isCode : !!sec.uidRequired) : true;
+      if (uidRequired && playerId.length < 6) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
       if (!spk) {
         const pkg = allPackages().filter(function (x) { return x.name === name && Number(x.price) === price; })[0];
         if (!pkg) return sendJson(res, 400, { error: 'প্যাকেজ/প্রাইস ঠিক নেই, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
@@ -939,7 +941,7 @@ async function handleApi(req, res, pathname) {
       const order = {
         id: Date.now().toString(36).toUpperCase() + crypto.randomInt(100, 1000),
         status: 'Pending', date: fmt(now), updated: fmt(now),
-        package: name, price: price, playerId: playerId, pay: pay
+        package: name, price: price, playerId: uidRequired ? playerId : '', pay: pay
       };
       if (sec) { order.sectionId = sec.id; order.packageId = spk.id; order.sectionName = sec.name; }
       if (pay === 'Wallet Pay') {
@@ -1181,11 +1183,11 @@ async function handleApi(req, res, pathname) {
         let base = String(body.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'section';
         let id = base, n = 2;
         while (list.some(function (x) { return x.id === id; })) id = base + '-' + (n++);
-        list.push(sanitizeSection({ id: id, name: body.name, title: body.title, pill: body.pill, image: readImg(), packages: body.packages, rules: body.rules, enabled: body.enabled !== false, delivery: body.delivery }));
+        list.push(sanitizeSection({ id: id, name: body.name, title: body.title, pill: body.pill, image: readImg(), packages: body.packages, rules: body.rules, enabled: body.enabled !== false, delivery: body.delivery, uidRequired: body.uidRequired }));
       } else if (body.action === 'update') {
         const i = idxOf(); if (i < 0) throw new Error('সেকশন পাওয়া যায়নি');
         const cur = Object.assign({}, list[i]);
-        ['name', 'title', 'pill', 'packages', 'rules', 'delivery'].forEach(function (f) { if (f in body) cur[f] = body[f]; });
+        ['name', 'title', 'pill', 'packages', 'rules', 'delivery', 'uidRequired'].forEach(function (f) { if (f in body) cur[f] = body[f]; });
         if (body.enabled !== undefined) cur.enabled = !!body.enabled;
         const img = readImg();
         if (img) { if (cur.image) del.push(cur.image); cur.image = img; }

@@ -799,10 +799,6 @@ function drawProduct(b,key){
           '<div><label class="lb">Order name <span class="opt">(optional)</span></label><input class="inp" data-f="name" placeholder="Same as name" maxlength="100"></div></div>'+
         (delivery==='code'?'<label class="lb">Card code stock box <span class="opt">(one code per line — only this package)</span> <b data-stock-count></b></label><textarea class="ta" data-f="stock" placeholder="CODE-1111\nCODE-2222" style="min-height:90px"></textarea>':'');
         $('[data-f=label]',r).value=x.label;$('[data-f=price]',r).value=x.price;$('[data-f=name]',r).value=(x.name&&x.name!==x.label)?x.name:'';
-      var sbx=$('[data-f=stock]',r);
-      if(sbx){sbx.value=x.stockCodes||'';var cnt=$('[data-stock-count]',r);
-        var updC=function(){var n=sbx.value.split('\n').map(function(v){return v.trim()}).filter(Boolean).length;cnt.textContent='— Stock: '+n};
-        sbx.oninput=updC;updC()}
         $('[data-a=up]',r).onclick=function(){sync();var t=pk[i];pk[i]=pk[i-1];pk[i-1]=t;drawPk()};
         $('[data-a=down]',r).onclick=function(){sync();var t=pk[i];pk[i]=pk[i+1];pk[i+1]=t;drawPk()};
         $('[data-a=del]',r).onclick=function(){if(confirm('Delete this package?')){sync();pk.splice(i,1);drawPk()}};
@@ -888,7 +884,7 @@ function drawSections(box){
   list.forEach(function(x,i){
     var r=document.createElement('div');r.className='bn-row';
     r.innerHTML='<img src="'+esc(x.image||'/FF LIKES.jpg')+'" alt="">'+
-      '<div class="m">'+esc(x.name)+'<small>'+x.packages.length+' packages • '+(x.enabled?'ON':'OFF')+(x.delivery==='code'?' • Card code stock: '+x.packages.reduce(function(a,p){return a+(p.stock||0)},0):'')+'</small></div>'+
+      '<div class="m">'+esc(x.name)+'<small>'+x.packages.length+' packages • '+(x.enabled?'ON':'OFF')+(x.delivery==='code'?' • Card code stock: '+x.packages.reduce(function(a,p){return a+(p.stock||0)},0):'')+' • UID '+(x.uidRequired===false?'OFF':'ON')+'</small></div>'+
       '<div class="bn-act">'+
         '<button type="button" class="ib" data-a="edit" title="Edit">'+ic('pen')+'</button>'+
         '<button type="button" class="ib" data-a="toggle" title="On/Off" style="'+(x.enabled?'color:var(--ok)':'color:var(--err)')+'">'+ic('okc')+'</button>'+
@@ -947,11 +943,13 @@ function drawSectionForm(b,cur){
     '<label class="lb">Page title</label><input class="inp" id="csTitle" maxlength="80" placeholder="e.g. FF LIKES">'+
     '<label class="lb">Badge text</label><input class="inp" id="csPill" maxlength="80" placeholder="২ সেকেন্ডে টপআপ">'+
     '<label class="lb">Show on home page</label><select class="inp" id="csEnabled"><option value="1">ON — show</option><option value="0">OFF — hide</option></select>'+
-    '<label class="lb">Delivery type</label><select class="inp" id="csDelivery"><option value="manual">Manual (Player ID order)</option><option value="code">Diamond Card code stock (auto code delivery)</option></select>';
+    '<label class="lb">Delivery type</label><select class="inp" id="csDelivery"><option value="manual">Manual (Player ID order)</option><option value="code">Diamond Card code stock (auto code delivery)</option></select>'+
+    '<label class="lb">UID / Player ID</label><select class="inp" id="csUid"><option value="1">ON — UID দিতে হবে</option><option value="0">OFF — UID লাগবে না</option></select>';
   b.appendChild(d);
   $('#csName',d).value=cur?cur.name:'';$('#csTitle',d).value=cur?cur.title:'';$('#csPill',d).value=cur?cur.pill:'';
   $('#csEnabled',d).value=(!cur||cur.enabled)?'1':'0';
   $('#csDelivery',d).value=delivery;
+  $('#csUid',d).value=(cur&&cur.uidRequired===false)?'0':'1';
   $('#csDelivery',d).onchange=function(){sync();delivery=this.value;drawPk()};
 
   /* packages */
@@ -973,6 +971,10 @@ function drawSectionForm(b,cur){
         '<div class="g2"><div><label class="lb">Price (BDT)</label><input class="inp" data-f="price" inputmode="decimal" placeholder="85"></div>'+
         '<div><label class="lb">Order name <span class="opt">(optional)</span></label><input class="inp" data-f="name" placeholder="Same as name" maxlength="100"></div></div>';
       $('[data-f=label]',r).value=x.label;$('[data-f=price]',r).value=x.price;$('[data-f=name]',r).value=(x.name&&x.name!==x.label)?x.name:'';
+      var sbx=$('[data-f=stock]',r);
+      if(sbx){sbx.value=x.stockCodes||'';var cnt=$('[data-stock-count]',r);
+        var updC=function(){var n=sbx.value.split('\n').map(function(v){return v.trim()}).filter(Boolean).length;cnt.textContent='— Stock: '+n};
+        sbx.oninput=updC;updC()}
       $('[data-a=up]',r).onclick=function(){sync();var t=pk[i];pk[i]=pk[i-1];pk[i-1]=t;drawPk()};
       $('[data-a=down]',r).onclick=function(){sync();var t=pk[i];pk[i]=pk[i+1];pk[i+1]=t;drawPk()};
       $('[data-a=del]',r).onclick=function(){if(confirm('Delete this package?')){sync();pk.splice(i,1);drawPk()}};
@@ -1007,7 +1009,7 @@ function drawSectionForm(b,cur){
     var body={
       action:cur?'update':'add',id:cur?cur.id:undefined,name:name,
       title:$('#csTitle',d).value.trim(),pill:$('#csPill',d).value.trim(),
-      enabled:$('#csEnabled',d).value==='1',delivery:delivery,
+      enabled:$('#csEnabled',d).value==='1',delivery:delivery,uidRequired:$('#csUid',d).value==='1',
       packages:pk.map(function(x){var o={id:x.id,label:x.label.trim(),name:String(x.name||'').trim(),price:Number(x.price)};
         if(delivery==='code')o.stockCodes=String(x.stockCodes||'');return o}),
       rules:$('#csRules',rb).value.split('\n').map(function(x){return x.trim()}).filter(Boolean)
