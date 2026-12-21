@@ -1508,7 +1508,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
     <div class="pv-head"><span class="n">1</span><h2>Select Recharge</h2></div>
     <div class="pv-body"><div class="pk-grid" id="csPkGrid"></div></div>
   </section>
-  <section class="pv-box">
+  <section class="pv-box" id="csAccBox">
     <div class="pv-head"><span class="n">2</span><h2>Account Info</h2></div>
     <div class="pv-body">
       <label class="lbl" for="csUid">প্লেয়ার আইডি বসান</label>
@@ -2908,7 +2908,8 @@ setInterval(fetchFreshAccountConfig, 15000);
         '<div class="or-rows">'+
           '<div class="or-row">'+ICO.pkg+'<span>Package</span><b>'+esc(o.package)+'</b></div>'+
           '<div class="or-row">'+ICO.card+'<span>Total Price</span><b>৳'+price+'</b></div>'+
-          '<div class="or-row">'+ICO.user+'<span>Player ID</span><b>'+esc(o.playerId)+'</b></div>'+
+          (o.playerId?'<div class="or-row">'+ICO.user+'<span>Player ID</span><b>'+esc(o.playerId)+'</b></div>':'')+
+          (o.code?'<div class="or-row">'+ICO.pkg+'<span>Code</span><b>'+esc(o.code)+'</b></div>':'')+
         '</div>';
       list.appendChild(c);
     });
@@ -3518,7 +3519,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   var secs=window.__CUSTOM_SECTIONS||[];
   if(!secs.length)return;
   var view=document.getElementById('customView'),home=document.getElementById('homeView'),foot=document.getElementById('siteFooter');
-  var sel={name:'',price:0,pay:'Wallet Pay'},cur=null;
+  var sel={name:'',price:0,pay:'Wallet Pay',packageId:'',stock:null},cur=null;
   var toastEl=document.getElementById('toast'),tt;
   function toast(m){toastEl.textContent=m;toastEl.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){toastEl.classList.remove('show')},2400)}
   function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
@@ -3530,15 +3531,18 @@ setInterval(fetchFreshAccountConfig, 15000);
   }
   window.addEventListener('authchange',upd);
   function render(x){
-    cur=x;sel={name:'',price:0,pay:'Wallet Pay'};
+    cur=x;sel={name:'',price:0,pay:'Wallet Pay',packageId:'',stock:null};
+    document.getElementById('csAccBox').hidden=(x.delivery==='code');
     document.getElementById('csImg').src=x.image;document.getElementById('csImg').alt=x.name;
     document.getElementById('csTitle').textContent=x.title||x.name;
     document.getElementById('csPill').textContent=x.pill||'';
     var g=document.getElementById('csPkGrid');
-    g.innerHTML=x.packages.map(function(p){return '<button type="button" class="pk" data-name="'+esc(p.name)+'" data-price="'+esc(p.price)+'"><span>'+esc(p.label)+'</span><b>BDT '+esc(p.price)+'</b></button>'}).join('');
+    g.innerHTML=x.packages.map(function(p){
+      var out=(x.delivery==='code'&&!(p.stock>0));
+      return '<button type="button" class="pk" data-id="'+esc(p.id||'')+'" data-name="'+esc(p.name)+'" data-price="'+esc(p.price)+'" data-stock="'+(p.stock==null?'':p.stock)+'"'+(out?' disabled style="opacity:.45"':'')+'><span>'+esc(p.label)+(x.delivery==='code'?'<br><small>'+(out?'Stock শেষ':'Stock: '+p.stock)+'</small>':'')+'</span><b>BDT '+esc(p.price)+'</b></button>'}).join('');
     g.querySelectorAll('.pk').forEach(function(b){b.onclick=function(){
       g.querySelectorAll('.pk').forEach(function(y){y.classList.remove('on')});
-      b.classList.add('on');sel.name=b.dataset.name;sel.price=+b.dataset.price;upd();
+      b.classList.add('on');sel.name=b.dataset.name;sel.price=+b.dataset.price;sel.packageId=b.dataset.id;sel.stock=b.dataset.stock===''?null:+b.dataset.stock;upd();
     }});
     document.querySelectorAll('#csPo .po').forEach(function(b,i){b.classList.toggle('on',i===0)});
     var rb=document.getElementById('csRulesBox');
@@ -3579,8 +3583,9 @@ setInterval(fetchFreshAccountConfig, 15000);
     e.preventDefault();
     var uid=uidInp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
-    if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');uidInp.focus();return;}
-    if(typeof window.submitOrder==='function')window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    if(cur&&cur.delivery==='code'&&!(sel.stock>0)){toast('এই প্যাকেজের stock শেষ');return;}
+    if(!(cur&&cur.delivery==='code')&&uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');uidInp.focus();return;}
+    if(typeof window.submitOrder==='function')window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid,sectionId:cur?cur.id:'',packageId:sel.packageId},toast);
     else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   window.addEventListener('hashchange',function(){setTimeout(route,0)});

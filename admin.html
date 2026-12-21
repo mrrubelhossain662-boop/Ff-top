@@ -384,7 +384,8 @@ async function enter(){
 var SECTIONS=[
   {id:'site',title:'Site Editor',icon:'edit',render:renderSite},
   {id:'sections',title:'Add Section / Package',icon:'plus',render:renderSections},
-  {id:'users',title:'All Users / Balance',icon:'grp',render:renderUsers}
+  {id:'users',title:'All Users / Balance',icon:'grp',render:renderUsers},
+  {id:'orders',title:'Orders / Approve',icon:'okc',render:renderOrders}
 ];
 
 function openMenu(){
@@ -795,8 +796,13 @@ function drawProduct(b,key){
             '<button type="button" class="ib del" data-a="del" '+(pk.length<=1?'disabled':'')+' aria-label="Delete">'+ic('trash')+'</button></div></div>'+
           '<label class="lb">Package name</label><input class="inp" data-f="label" placeholder="e.g. 100 Diamond" maxlength="140">'+
           '<div class="g2"><div><label class="lb">Price (BDT)</label><input class="inp" data-f="price" inputmode="decimal" placeholder="85"></div>'+
-          '<div><label class="lb">Order name <span class="opt">(optional)</span></label><input class="inp" data-f="name" placeholder="Same as name" maxlength="100"></div></div>';
+          '<div><label class="lb">Order name <span class="opt">(optional)</span></label><input class="inp" data-f="name" placeholder="Same as name" maxlength="100"></div></div>'+
+        (delivery==='code'?'<label class="lb">Card code stock box <span class="opt">(one code per line — only this package)</span> <b data-stock-count></b></label><textarea class="ta" data-f="stock" placeholder="CODE-1111\nCODE-2222" style="min-height:90px"></textarea>':'');
         $('[data-f=label]',r).value=x.label;$('[data-f=price]',r).value=x.price;$('[data-f=name]',r).value=(x.name&&x.name!==x.label)?x.name:'';
+      var sbx=$('[data-f=stock]',r);
+      if(sbx){sbx.value=x.stockCodes||'';var cnt=$('[data-stock-count]',r);
+        var updC=function(){var n=sbx.value.split('\n').map(function(v){return v.trim()}).filter(Boolean).length;cnt.textContent='— Stock: '+n};
+        sbx.oninput=updC;updC()}
         $('[data-a=up]',r).onclick=function(){sync();var t=pk[i];pk[i]=pk[i-1];pk[i-1]=t;drawPk()};
         $('[data-a=down]',r).onclick=function(){sync();var t=pk[i];pk[i]=pk[i+1];pk[i+1]=t;drawPk()};
         $('[data-a=del]',r).onclick=function(){if(confirm('Delete this package?')){sync();pk.splice(i,1);drawPk()}};
@@ -804,7 +810,7 @@ function drawProduct(b,key){
       });
       $('#pkAdd',pbody).onclick=function(){
         sync();if(pk.length>=40){toast('Maximum 40 packages','bad');return}
-        pk.push({label:'',name:'',price:''});drawPk();
+        pk.push({label:'',name:'',price:'',stockCodes:''});drawPk();
         var L=pbody.querySelectorAll('.pk-row [data-f=label]');L[L.length-1].focus();
       };
       $('#pkSave',pbody).onclick=function(){
@@ -882,7 +888,7 @@ function drawSections(box){
   list.forEach(function(x,i){
     var r=document.createElement('div');r.className='bn-row';
     r.innerHTML='<img src="'+esc(x.image||'/FF LIKES.jpg')+'" alt="">'+
-      '<div class="m">'+esc(x.name)+'<small>'+x.packages.length+' packages • '+(x.enabled?'ON':'OFF')+'</small></div>'+
+      '<div class="m">'+esc(x.name)+'<small>'+x.packages.length+' packages • '+(x.enabled?'ON':'OFF')+(x.delivery==='code'?' • Card code stock: '+x.packages.reduce(function(a,p){return a+(p.stock||0)},0):'')+'</small></div>'+
       '<div class="bn-act">'+
         '<button type="button" class="ib" data-a="edit" title="Edit">'+ic('pen')+'</button>'+
         '<button type="button" class="ib" data-a="toggle" title="On/Off" style="'+(x.enabled?'color:var(--ok)':'color:var(--err)')+'">'+ic('okc')+'</button>'+
@@ -910,7 +916,8 @@ function editSection(id){
 }
 function drawSectionForm(b,cur){
   var ic=function(n){return icon(n,'width:16px;height:16px')};
-  var pk=cur?cur.packages.map(function(x){return {label:x.label,name:x.name,price:x.price}}):[{label:'',name:'',price:''}];
+  var pk=cur?cur.packages.map(function(x){return {id:x.id,label:x.label,name:x.name,price:x.price,stockCodes:(x.stockCodes||[]).join('\n')}}):[{label:'',name:'',price:'',stockCodes:''}];
+  var delivery=cur&&cur.delivery==='code'?'code':'manual';
   var pendingImg=null,removeImg=false;
   b.innerHTML='';
   /* picture */
@@ -939,16 +946,20 @@ function drawSectionForm(b,cur){
     '<label class="lb">Card name</label><input class="inp" id="csName" maxlength="80" placeholder="e.g. FF Likes">'+
     '<label class="lb">Page title</label><input class="inp" id="csTitle" maxlength="80" placeholder="e.g. FF LIKES">'+
     '<label class="lb">Badge text</label><input class="inp" id="csPill" maxlength="80" placeholder="২ সেকেন্ডে টপআপ">'+
-    '<label class="lb">Show on home page</label><select class="inp" id="csEnabled"><option value="1">ON — show</option><option value="0">OFF — hide</option></select>';
+    '<label class="lb">Show on home page</label><select class="inp" id="csEnabled"><option value="1">ON — show</option><option value="0">OFF — hide</option></select>'+
+    '<label class="lb">Delivery type</label><select class="inp" id="csDelivery"><option value="manual">Manual (Player ID order)</option><option value="code">Diamond Card code stock (auto code delivery)</option></select>';
   b.appendChild(d);
   $('#csName',d).value=cur?cur.name:'';$('#csTitle',d).value=cur?cur.title:'';$('#csPill',d).value=cur?cur.pill:'';
   $('#csEnabled',d).value=(!cur||cur.enabled)?'1':'0';
+  $('#csDelivery',d).value=delivery;
+  $('#csDelivery',d).onchange=function(){sync();delivery=this.value;drawPk()};
 
   /* packages */
   var pb=sc(3,'wal','Packages & prices','These show on the section page, same as other sections');
   var pbody=$('.sc-b',pb);b.appendChild(pb);
   var sync=function(){pbody.querySelectorAll('.pk-row').forEach(function(r,i){
-    pk[i].label=$('[data-f=label]',r).value;pk[i].name=$('[data-f=name]',r).value;pk[i].price=$('[data-f=price]',r).value})};
+    pk[i].label=$('[data-f=label]',r).value;pk[i].name=$('[data-f=name]',r).value;pk[i].price=$('[data-f=price]',r).value;
+    var sb=$('[data-f=stock]',r);if(sb)pk[i].stockCodes=sb.value})};
   var drawPk=function(){
     pbody.innerHTML='<div id="csPkRows"></div><button type="button" class="btn ghost block" id="csPkAdd">'+ic('plus')+'Add package</button>';
     var rows=$('#csPkRows',pbody);
@@ -996,8 +1007,9 @@ function drawSectionForm(b,cur){
     var body={
       action:cur?'update':'add',id:cur?cur.id:undefined,name:name,
       title:$('#csTitle',d).value.trim(),pill:$('#csPill',d).value.trim(),
-      enabled:$('#csEnabled',d).value==='1',
-      packages:pk.map(function(x){return {label:x.label.trim(),name:String(x.name||'').trim(),price:Number(x.price)}}),
+      enabled:$('#csEnabled',d).value==='1',delivery:delivery,
+      packages:pk.map(function(x){var o={id:x.id,label:x.label.trim(),name:String(x.name||'').trim(),price:Number(x.price)};
+        if(delivery==='code')o.stockCodes=String(x.stockCodes||'');return o}),
       rules:$('#csRules',rb).value.split('\n').map(function(x){return x.trim()}).filter(Boolean)
     };
     if(pendingImg)body.imageDataUrl=pendingImg;
@@ -1030,6 +1042,35 @@ function drawSectionForm(b,cur){
   $('#login').classList.remove('hidden');
 })();
 
+function renderOrders(root){
+  var wrap=document.createElement('div');wrap.className='u-wrap';root.appendChild(wrap);
+  wrap.innerHTML='<div class="soon" id="oList">লোড হচ্ছে…</div>';
+  function load(){
+    api('/api/admin/orders').then(function(r){
+      var box=$('#oList');box.className='';box.innerHTML=r.orders.length?'':'<div class="soon">কোনো অর্ডার নেই</div>';
+      r.orders.forEach(function(o){
+        var c=document.createElement('div');c.className='card';
+        c.innerHTML='<div class="u-info"><b>#'+esc(o.id)+' · '+esc(o.package)+'</b>'
+          +'<small>'+esc(o.userName||'')+' · '+esc(o.userEmail||'')+'</small>'
+          +'<small>'+esc(o.date||'')+' · '+esc(o.pay||'')+' · ৳'+esc(o.price)+' · <b>'+esc(o.status)+'</b>'
+          +(o.playerId?' · Player ID: '+esc(o.playerId):'')+(o.hasReserved?' · Code reserved (approve করলে deliver হবে)':'')+'</small></div>'
+          +(o.status==='Pending'?'<div class="u-ctl"><button type="button" class="btn sm ap">Approve</button><button type="button" class="btn sm danger rj">Reject</button></div>':'');
+        var ap=$('.ap',c),rj=$('.rj',c);
+        function act(a,btn){
+          if(!confirm('Order #'+o.id+' '+a+' করবেন?'))return;
+          btn.disabled=true;
+          api('/api/admin/orders/action',{userId:o.userId,orderId:o.id,action:a}).then(function(){
+            toast('হয়ে গেছে','ok');load();
+          }).catch(function(e){toast(e.message,'bad');btn.disabled=false});
+        }
+        if(ap)ap.onclick=function(){act('approve',this)};
+        if(rj)rj.onclick=function(){act('reject',this)};
+        box.appendChild(c);
+      });
+    }).catch(function(e){$('#oList').innerHTML='<div class="soon">'+esc(e.message)+'</div>'});
+  }
+  load();
+}
 function renderUsers(root){
   var wrap=document.createElement('div');wrap.className='u-wrap';root.appendChild(wrap);
   wrap.innerHTML='<div class="u-sum"><div class="card"><b id="uTotal">…</b><small>মোট ইউজার</small></div>'

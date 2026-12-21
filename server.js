@@ -117,6 +117,7 @@ function sanitizePackages(list) {
   if (!Array.isArray(list)) throw new Error('প্যাকেজ লিস্ট ঠিক নেই');
   if (list.length < 1) throw new Error('কমপক্ষে ১টি প্যাকেজ রাখতে হবে');
   if (list.length > 40) throw new Error('সর্বোচ্চ ৪০টি প্যাকেজ রাখা যাবে');
+  const seenPk = {};
   return list.map(function (p, i) {
     const label = String((p && p.label) || '').trim().slice(0, 140);
     let name = String((p && p.name) || '').trim().slice(0, 100);
@@ -124,7 +125,13 @@ function sanitizePackages(list) {
     if (!label) throw new Error('প্যাকেজ ' + (i + 1) + ': নাম/বিবরণ ফাঁকা');
     if (!Number.isFinite(price) || price < 0 || price > 10000000) throw new Error('প্যাকেজ ' + (i + 1) + ': প্রাইস ঠিক নেই');
     if (!name) name = label;
-    return { label: label, name: name, price: Math.round(price * 100) / 100 };
+    let pid = String((p && p.id) || '').trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(pid)) {
+      pid = 'pk-' + crypto.createHash('sha256').update(label + '|' + name + '|' + price + '|' + i).digest('hex').slice(0, 12);
+    }
+    if (seenPk[pid]) pid = pid + '-' + (i + 1);
+    seenPk[pid] = 1;
+    return { id: pid, label: label, name: name, price: Math.round(price * 100) / 100 };
   });
 }
 
@@ -150,7 +157,8 @@ function sanitizeSection(x) {
     image: (typeof x.image === 'string' && SAFE_FILE.test(x.image)) ? x.image : null,
     packages: sanitizePackages(x.packages),
     rules: Array.isArray(x.rules) ? x.rules.map(function (r) { return String(r == null ? '' : r).trim().slice(0, 300); }).filter(Boolean).slice(0, 20) : [],
-    enabled: x.enabled !== false
+    enabled: x.enabled !== false,
+    delivery: x.delivery === 'code' ? 'code' : 'manual'
   };
   return o;
 }
@@ -257,11 +265,11 @@ function writeLocalConfig(obj) {
 
 
 // ===== User accounts (Google login): profile + wallet + orders =====
-let usersDb = { users: {}, sessions: {} };
+let usersDb = { users: {}, sessions: {}, stock: {} };
 function loadLocalUsers() {
   try {
     const j = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
-    if (j && typeof j === 'object') usersDb = { users: j.users || {}, sessions: j.sessions || {} };
+    if (j && typeof j === 'object') usersDb = { users: j.users || {}, sessions: j.sessions || {}, stock: (j.stock && typeof j.stock === 'object') ? j.stock : {} };
   } catch (e) {}
   const now = Date.now();
   Object.keys(usersDb.sessions).forEach(function (k) { if (!usersDb.sessions[k] || usersDb.sessions[k].exp < now) delete usersDb.sessions[k]; });
@@ -299,7 +307,7 @@ async function loadRemoteUsers() {
       shas[GH_DIR + '/users.enc.json'] = j.sha;
       const remote = decryptUsers(Buffer.from(j.content, 'base64'));
       if (remote && typeof remote === 'object') {
-        usersDb = { users: remote.users || {}, sessions: remote.sessions || {} };
+        usersDb = { users: remote.users || {}, sessions: remote.sessions || {}, stock: (remote.stock && typeof remote.stock === 'object') ? remote.stock : {} };
         loadLocalUsersCleanup();
         fs.mkdirSync(DATA_DIR, { recursive: true });
         fs.writeFileSync(USERS_FILE, JSON.stringify(usersDb, null, 2), { mode: 0o600 });
@@ -311,12 +319,30 @@ function loadLocalUsersCleanup() {
   const now = Date.now();
   Object.keys(usersDb.sessions).forEach(function (k) { if (!usersDb.sessions[k] || usersDb.sessions[k].exp < now) delete usersDb.sessions[k]; });
 }
+function stockBox(secId, pkgId, create) {
+  if (!usersDb.stock || typeof usersDb.stock !== 'object') usersDb.stock = {};
+  if (!usersDb.stock[secId]) { if (!create) return []; usersDb.stock[secId] = {}; }
+  if (!Array.isArray(usersDb.stock[secId][pkgId])) { if (!create) return []; usersDb.stock[secId][pkgId] = []; }
+  return usersDb.stock[secId][pkgId];
+}
+function stockCount(secId, pkgId) { return stockBox(secId, pkgId, false).length; }
+function sanitizeCodes(v) {
+  const lines = Array.isArray(v) ? v : String(v == null ? '' : v).split(/\r?\n/);
+  const seen = {}, out = [];
+  lines.forEach(function (x) {
+    const c = String(x == null ? '' : x).trim().slice(0, 300);
+    if (c && !seen[c]) { seen[c] = 1; out.push(c); }
+  });
+  if (out.length > 5000) throw new Error('এক প্যাকেজে সর্বোচ্চ ৫০০০টি কোড রাখা যাবে');
+  return out;
+}
+function touchStock() { cfgVersion++; renderCache = null; }
 function publicUser(u) {
   return {
     loggedIn: true, id: u.id, name: u.name, email: u.email, avatar: u.avatar || '',
     verified: !!u.verified, supportPin: u.supportPin, balance: u.balance || 0,
     orders: (u.orders || []).length, codes: (u.codes || []).length,
-    orderList: u.orders || [], codeList: u.codes || [], transactions: u.transactions || []
+    orderList: (u.orders || []).map(function (o) { const c = Object.assign({}, o); delete c.reservedCode; return c; }), codeList: u.codes || [], transactions: u.transactions || []
   };
 }
 function parseCookies(req) {
@@ -615,7 +641,11 @@ function applyCustomSections(html, inj) {
     html = html.slice(0, lineEnd + 1) + cards + '\n' + html.slice(lineEnd + 1);
   }
   inj.push('window.__CUSTOM_SECTIONS = ' + JSON.stringify(secs.map(function (x) {
-    return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: sectionImgSrc(x), packages: x.packages, rules: x.rules };
+    return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: sectionImgSrc(x), delivery: x.delivery || 'manual',
+      packages: x.packages.map(function (pk) {
+        return { id: pk.id, label: pk.label, name: pk.name, price: pk.price,
+          stock: x.delivery === 'code' ? stockCount(x.id, pk.id) : null };
+      }), rules: x.rules };
   })).replace(/</g, '\\u003c') + ';');
   return html;
 }
@@ -817,7 +847,12 @@ function currentView() {
     quick: config.quick || DEFAULT_QUICK,
     quickCustom: !!config.quick,
     customSections: sectionList().map(function (x) {
-      return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: x.image ? '/uploads/' + x.image : null, packages: x.packages, rules: x.rules, enabled: x.enabled };
+      return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: x.image ? '/uploads/' + x.image : null,
+        delivery: x.delivery || 'manual', rules: x.rules, enabled: x.enabled,
+        packages: x.packages.map(function (pk) {
+          const codes = stockBox(x.id, pk.id, false).slice();
+          return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stock: codes.length, stockCodes: codes };
+        }) };
     }),
     maxBanners: MAX_BANNERS,
     storage: { mode: storage.mode, ok: storage.ok, error: storage.error, repo: storage.repo, branch: storage.branch },
@@ -876,14 +911,29 @@ async function handleApi(req, res, pathname) {
       const u = sessionUser(req);
       if (!u) return sendJson(res, 401, { error: 'আগে Google দিয়ে লগইন করুন' });
       const body = await readJson(req, 4096);
-      const name = String(body.package || '').slice(0, 100);
-      const price = Number(body.price);
+      let name = String(body.package || '').slice(0, 100);
+      let price = Number(body.price);
       const playerId = String(body.playerId || '').replace(/\D/g, '').slice(0, 20);
       const pay = body.pay === 'Instant Pay' ? 'Instant Pay' : 'Wallet Pay';
-      if (playerId.length < 6) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
-      const pkg = allPackages().filter(function (x) { return x.name === name && Number(x.price) === price; })[0];
-      if (!pkg) return sendJson(res, 400, { error: 'প্যাকেজ/প্রাইস ঠিক নেই, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
+      let sec = null, spk = null;
+      if (body.sectionId || body.packageId) {
+        sec = sectionList().filter(function (x) { return x.enabled && x.id === String(body.sectionId || ''); })[0] || null;
+        if (sec) spk = sec.packages.filter(function (x) { return x.id === String(body.packageId || ''); })[0] || null;
+        if (!sec || !spk) return sendJson(res, 400, { error: 'প্যাকেজ পাওয়া যায়নি, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
+        name = spk.name; price = Number(spk.price);
+      }
+      const isCode = !!(sec && sec.delivery === 'code');
+      if (!isCode && playerId.length < 6) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
+      if (!spk) {
+        const pkg = allPackages().filter(function (x) { return x.name === name && Number(x.price) === price; })[0];
+        if (!pkg) return sendJson(res, 400, { error: 'প্যাকেজ/প্রাইস ঠিক নেই, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
+      }
       if (pay === 'Wallet Pay' && (u.balance || 0) < price) return sendJson(res, 400, { error: 'ওয়ালেটে ব্যালেন্স কম। আগে Add Money করুন' });
+      let box = null;
+      if (isCode) {
+        box = stockBox(sec.id, spk.id, false);
+        if (!box.length) return sendJson(res, 400, { error: 'এই প্যাকেজের stock শেষ, অন্য প্যাকেজ নিন বা পরে চেষ্টা করুন' });
+      }
       const now = new Date();
       const fmt = function (d) { return d.toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }); };
       const order = {
@@ -891,13 +941,29 @@ async function handleApi(req, res, pathname) {
         status: 'Pending', date: fmt(now), updated: fmt(now),
         package: name, price: price, playerId: playerId, pay: pay
       };
+      if (sec) { order.sectionId = sec.id; order.packageId = spk.id; order.sectionName = sec.name; }
       if (pay === 'Wallet Pay') {
         u.balance = Math.round(((u.balance || 0) - price) * 100) / 100;
+        u.transactions = u.transactions || [];
         u.transactions.unshift({ number: order.id, amount: -price, status: 'Order', date: order.date });
       }
+      if (isCode) {
+        const code = box.shift();
+        touchStock();
+        if (pay === 'Wallet Pay') {
+          order.status = 'Completed';
+          order.code = code;
+          u.codes = u.codes || [];
+          u.codes.unshift({ title: sec.name + ' - ' + spk.label, code: code, orderId: order.id, date: order.date });
+        } else {
+          order.reservedCode = code;
+        }
+      }
+      u.orders = u.orders || [];
       u.orders.unshift(order);
       saveUsers();
-      return sendJson(res, 200, { ok: true, order: order, user: publicUser(u) });
+      const pubOrder = Object.assign({}, order); delete pubOrder.reservedCode;
+      return sendJson(res, 200, { ok: true, order: pubOrder, user: publicUser(u) });
     }
 
     if (req.method === 'POST' && pathname === '/api/admin/login') {
@@ -919,6 +985,43 @@ async function handleApi(req, res, pathname) {
     if (!pathname.startsWith('/api/admin/')) return sendJson(res, 404, { error: 'Not found' });
     if (!isAuthed(req)) return sendJson(res, 401, { error: 'লগইন করুন' });
 
+    if (req.method === 'GET' && pathname === '/api/admin/orders') {
+      const list = [];
+      Object.values(usersDb.users).forEach(function (u) {
+        (u.orders || []).forEach(function (o) {
+          const c = Object.assign({}, o); const hasReserved = !!c.reservedCode; delete c.reservedCode;
+          list.push(Object.assign(c, { userId: u.id, userName: u.name || '', userEmail: u.email || '', hasReserved: hasReserved }));
+        });
+      });
+      list.sort(function (a, b) { return String(b.id).localeCompare(String(a.id)); });
+      return sendJson(res, 200, { orders: list.slice(0, 500), total: list.length });
+    }
+    if (req.method === 'POST' && pathname === '/api/admin/orders/action') {
+      const body = await readJson(req, 4096);
+      const u = usersDb.users[String(body.userId || '')];
+      if (!u) return sendJson(res, 404, { error: 'ইউজার পাওয়া যায়নি' });
+      const o = (u.orders || []).filter(function (x) { return x.id === String(body.orderId || ''); })[0];
+      if (!o) return sendJson(res, 404, { error: 'অর্ডার পাওয়া যায়নি' });
+      if (o.status !== 'Pending') return sendJson(res, 400, { error: 'এই অর্ডার ইতিমধ্যে ' + o.status });
+      const fmt2 = function (d) { return d.toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }); };
+      if (body.action === 'approve') {
+        if (o.reservedCode) {
+          o.code = o.reservedCode; delete o.reservedCode;
+          u.codes = u.codes || [];
+          u.codes.unshift({ title: (o.sectionName || 'Diamond Card') + ' - ' + o.package, code: o.code, orderId: o.id, date: fmt2(new Date()) });
+        }
+        o.status = 'Completed'; o.updated = fmt2(new Date());
+      } else if (body.action === 'reject') {
+        if (o.reservedCode && o.sectionId && o.packageId) {
+          stockBox(o.sectionId, o.packageId, true).unshift(o.reservedCode);
+          touchStock();
+        }
+        delete o.reservedCode;
+        o.status = 'Cancelled'; o.updated = fmt2(new Date());
+      } else return sendJson(res, 400, { error: 'ভুল কাজ' });
+      saveUsers();
+      return sendJson(res, 200, { ok: true, orderId: o.id, status: o.status });
+    }
     if (req.method === 'GET' && pathname === '/api/admin/users') {
       const list = Object.values(usersDb.users).map(function (u) {
         return { id: u.id, name: u.name || '', email: u.email || '', avatar: u.avatar || '',
@@ -1057,7 +1160,7 @@ async function handleApi(req, res, pathname) {
     }
 
     if (req.method === 'POST' && pathname === '/api/admin/sections') {
-      const body = await readJson(req, Math.ceil(MAX_UPLOAD_BYTES * 1.4) + 131072);
+      const body = await readJson(req, Math.ceil(MAX_UPLOAD_BYTES * 1.4) + 2097152);
       const list = sectionList().map(function (x) { return Object.assign({}, x); });
       const add = [], del = [];
       const readImg = function () {
@@ -1078,11 +1181,11 @@ async function handleApi(req, res, pathname) {
         let base = String(body.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'section';
         let id = base, n = 2;
         while (list.some(function (x) { return x.id === id; })) id = base + '-' + (n++);
-        list.push(sanitizeSection({ id: id, name: body.name, title: body.title, pill: body.pill, image: readImg(), packages: body.packages, rules: body.rules, enabled: body.enabled !== false }));
+        list.push(sanitizeSection({ id: id, name: body.name, title: body.title, pill: body.pill, image: readImg(), packages: body.packages, rules: body.rules, enabled: body.enabled !== false, delivery: body.delivery }));
       } else if (body.action === 'update') {
         const i = idxOf(); if (i < 0) throw new Error('সেকশন পাওয়া যায়নি');
         const cur = Object.assign({}, list[i]);
-        ['name', 'title', 'pill', 'packages', 'rules'].forEach(function (f) { if (f in body) cur[f] = body[f]; });
+        ['name', 'title', 'pill', 'packages', 'rules', 'delivery'].forEach(function (f) { if (f in body) cur[f] = body[f]; });
         if (body.enabled !== undefined) cur.enabled = !!body.enabled;
         const img = readImg();
         if (img) { if (cur.image) del.push(cur.image); cur.image = img; }
@@ -1102,6 +1205,28 @@ async function handleApi(req, res, pathname) {
       } else throw new Error('ভুল কাজ');
       const clean = sanitizeSections(list);
       await commit(Object.assign({}, config, { sections: clean.length ? clean : null }), 'Update custom sections', add, del);
+      if (body.action === 'add' || body.action === 'update') {
+        const target = clean.filter(function (x) { return body.action === 'add' ? x.id === clean[clean.length - 1].id : x.id === body.id; })[0];
+        if (target && Array.isArray(body.packages)) {
+          if (!usersDb.stock || typeof usersDb.stock !== 'object') usersDb.stock = {};
+          const keep = {};
+          target.packages.forEach(function (pk, i) {
+            keep[pk.id] = 1;
+            const src = body.packages[i];
+            if (src && src.stockCodes !== undefined) {
+              if (!usersDb.stock[target.id]) usersDb.stock[target.id] = {};
+              usersDb.stock[target.id][pk.id] = sanitizeCodes(src.stockCodes);
+            }
+          });
+          if (usersDb.stock[target.id]) {
+            Object.keys(usersDb.stock[target.id]).forEach(function (k) { if (!keep[k]) delete usersDb.stock[target.id][k]; });
+          }
+          touchStock(); saveUsers();
+        }
+      } else if (body.action === 'delete') {
+        if (usersDb.stock) delete usersDb.stock[body.id];
+        touchStock(); saveUsers();
+      }
       return sendJson(res, 200, currentView());
     }
 
