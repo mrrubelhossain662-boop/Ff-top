@@ -921,6 +921,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .lg-help p{margin-top:3px;font-size:14px;color:var(--mu)}
 .lg-help .vb{width:19px;height:19px}
 @media(max-width:360px){.lg-hero h1{font-size:33px}.lg-emb{transform:scale(.82);right:6px}.lg-hero p{max-width:54%}}
+.lg-g-wrap{display:flex;justify-content:center;min-height:44px;margin:6px 0}.lg-setup{color:#cbd5e1;font-size:14px;text-align:center}
 </style>
 </head>
 <body>
@@ -1643,11 +1644,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <span class="ic"><svg class="i"><use href="#shield"/></svg></span>
       <span><b>Sign in to continue</b><small>Access your account securely</small></span>
     </div>
-    <button class="lg-g" type="button" id="lgGoogle">
-      <span class="gi"><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.100-13.500-9.800l-7.9 6.100C6.500 42.600 14.600 48 24 48z"/></svg></span>
-      <span class="tx"><b>Continue with Google</b><small>Quick and secure sign in</small></span>
-      <span class="go"><svg class="i"><use href="#arr"/></svg></span>
-    </button>
+    <div id="lgGoogle" class="lg-g-wrap"><p class="lg-setup" id="lgSetup">Google লগইন লোড হচ্ছে...</p></div>
     <div class="lg-ft">
       <div class="f"><i><svg class="i"><use href="#bolt"/></svg></i><b>Fast</b><small>Instant access</small></div>
       <div class="f"><i><svg class="i"><use href="#chk"/></svg></i><b>Secure</b><small>Safe login</small></div>
@@ -2320,8 +2317,9 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  window.__LOGGED_IN__=window.__LOGGED_IN__||false;
   var LOGIN_URL='#login';
+  window.addEventListener('authchange',function(){upd();});
 
   var home=document.getElementById('homeView'), ff=document.getElementById('ffView'), foot=document.getElementById('siteFooter');
   var sel={name:'',price:0,pay:'Wallet Pay'};
@@ -2354,7 +2352,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   var buy=document.getElementById('buyBtn'), warn=document.getElementById('loginWarn');
   function upd(){
     document.getElementById('needAmt').textContent=sel.price;
-    if(isLoggedIn){warn.style.display='none';buy.textContent='অর্ডার করুন';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';buy.textContent='অর্ডার করুন';buy.href='#';}
     else{warn.style.display='flex';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   document.querySelectorAll('#pkGrid .pk').forEach(function(b){
@@ -2380,13 +2378,13 @@ setInterval(fetchFreshAccountConfig, 15000);
     pn.innerHTML='<svg class="i"><use href="#chk"/></svg>আইডি: '+uid;
   };
   buy.addEventListener('click',function(e){
-    if(!isLoggedIn){ if(LOGIN_URL==='#')e.preventDefault(); return; }
+    if(!window.__LOGGED_IN__){ if(LOGIN_URL==='#')e.preventDefault(); return; }
     e.preventDefault();
     var uid=document.getElementById('uid').value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');document.getElementById('uid').focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
 })();
@@ -2396,8 +2394,9 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  window.__LOGGED_IN__=window.__LOGGED_IN__||false;
   var LOGIN_URL='#login';
+  window.addEventListener('authchange',function(){upd();});
 
   var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
   var HOWTO_URL='#';      // "কিভাবে অর্ডার করবেন?" ভিডিও/গাইডের লিংক
@@ -2415,7 +2414,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   function upd(){
     document.getElementById('uidNeed').textContent=sel.price;
     document.getElementById('uidBal').textContent=BALANCE.toFixed(2);
-    if(isLoggedIn){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
     else{warn.style.display='flex';balRow.style.display='none';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   var balRow=document.getElementById('uidBalRow'), rf=document.getElementById('uidRf');
@@ -2464,13 +2463,13 @@ setInterval(fetchFreshAccountConfig, 15000);
     pn.innerHTML='<svg class="i"><use href="#chk"/></svg>আইডি: '+uid;
   };
   buy.addEventListener('click',function(e){
-    if(!isLoggedIn){ if(LOGIN_URL==='#')e.preventDefault(); return; }
+    if(!window.__LOGGED_IN__){ if(LOGIN_URL==='#')e.preventDefault(); return; }
     e.preventDefault();
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
 })();
@@ -2479,8 +2478,9 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  window.__LOGGED_IN__=window.__LOGGED_IN__||false;
   var LOGIN_URL='#login';
+  window.addEventListener('authchange',function(){upd();});
 
   var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
   var HOWTO_URL='#';      // "কিভাবে অর্ডার করবেন?" ভিডিও/গাইডের লিংক
@@ -2498,7 +2498,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   function upd(){
     document.getElementById('wmNeed').textContent=sel.price;
     document.getElementById('wmBal').textContent=BALANCE.toFixed(2);
-    if(isLoggedIn){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
     else{warn.style.display='flex';balRow.style.display='none';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   var balRow=document.getElementById('wmBalRow'), rf=document.getElementById('wmRf');
@@ -2547,13 +2547,13 @@ setInterval(fetchFreshAccountConfig, 15000);
     pn.innerHTML='<svg class="i"><use href="#chk"/></svg>আইডি: '+uid;
   };
   buy.addEventListener('click',function(e){
-    if(!isLoggedIn){ if(LOGIN_URL==='#')e.preventDefault(); return; }
+    if(!window.__LOGGED_IN__){ if(LOGIN_URL==='#')e.preventDefault(); return; }
     e.preventDefault();
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
 })();
@@ -2562,8 +2562,9 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  window.__LOGGED_IN__=window.__LOGGED_IN__||false;
   var LOGIN_URL='#login';
+  window.addEventListener('authchange',function(){upd();});
 
   var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
   var HOWTO_URL='#';      // "কিভাবে অর্ডার করবেন?" ভিডিও/গাইডের লিংক
@@ -2581,7 +2582,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   function upd(){
     document.getElementById('wlNeed').textContent=sel.price;
     document.getElementById('wlBal').textContent=BALANCE.toFixed(2);
-    if(isLoggedIn){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
     else{warn.style.display='flex';balRow.style.display='none';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   var balRow=document.getElementById('wlBalRow'), rf=document.getElementById('wlRf');
@@ -2630,13 +2631,13 @@ setInterval(fetchFreshAccountConfig, 15000);
     pn.innerHTML='<svg class="i"><use href="#chk"/></svg>আইডি: '+uid;
   };
   buy.addEventListener('click',function(e){
-    if(!isLoggedIn){ if(LOGIN_URL==='#')e.preventDefault(); return; }
+    if(!window.__LOGGED_IN__){ if(LOGIN_URL==='#')e.preventDefault(); return; }
     e.preventDefault();
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
 })();
@@ -2645,8 +2646,9 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  window.__LOGGED_IN__=window.__LOGGED_IN__||false;
   var LOGIN_URL='#login';
+  window.addEventListener('authchange',function(){upd();});
 
   var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
   var HOWTO_URL='#';      // "কিভাবে অর্ডার করবেন?" ভিডিও/গাইডের লিংক
@@ -2664,7 +2666,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   function upd(){
     document.getElementById('luNeed').textContent=sel.price;
     document.getElementById('luBal').textContent=BALANCE.toFixed(2);
-    if(isLoggedIn){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
     else{warn.style.display='flex';balRow.style.display='none';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   var balRow=document.getElementById('luBalRow'), rf=document.getElementById('luRf');
@@ -2713,13 +2715,13 @@ setInterval(fetchFreshAccountConfig, 15000);
     pn.innerHTML='<svg class="i"><use href="#chk"/></svg>আইডি: '+uid;
   };
   buy.addEventListener('click',function(e){
-    if(!isLoggedIn){ if(LOGIN_URL==='#')e.preventDefault(); return; }
+    if(!window.__LOGGED_IN__){ if(LOGIN_URL==='#')e.preventDefault(); return; }
     e.preventDefault();
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
 })();
@@ -2728,8 +2730,9 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  window.__LOGGED_IN__=window.__LOGGED_IN__||false;
   var LOGIN_URL='#login';
+  window.addEventListener('authchange',function(){upd();});
 
   var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
   var HOWTO_URL='#';      // "কিভাবে অর্ডার করবেন?" ভিডিও/গাইডের লিংক
@@ -2747,7 +2750,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   function upd(){
     document.getElementById('inNeed').textContent=sel.price;
     document.getElementById('inBal').textContent=BALANCE.toFixed(2);
-    if(isLoggedIn){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
     else{warn.style.display='flex';balRow.style.display='none';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   var balRow=document.getElementById('inBalRow'), rf=document.getElementById('inRf');
@@ -2796,13 +2799,13 @@ setInterval(fetchFreshAccountConfig, 15000);
     pn.innerHTML='<svg class="i"><use href="#chk"/></svg>আইডি: '+uid;
   };
   buy.addEventListener('click',function(e){
-    if(!isLoggedIn){ if(LOGIN_URL==='#')e.preventDefault(); return; }
+    if(!window.__LOGGED_IN__){ if(LOGIN_URL==='#')e.preventDefault(); return; }
     e.preventDefault();
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
 })();
@@ -3289,8 +3292,6 @@ setInterval(fetchFreshAccountConfig, 15000);
 // 16. LOGIN PAGE
 // ==========================================
 (function(){
-  // Google লগইন সিস্টেম যুক্ত করলে এখানে আপনার লিংক বসান (যেমন: '/auth/google')
-  var GOOGLE_LOGIN_URL = '#';
   var panel=document.getElementById('accPanel');
   function sync(){
     if(location.hash==='#login'){
@@ -3299,10 +3300,6 @@ setInterval(fetchFreshAccountConfig, 15000);
       setTimeout(function(){ [].slice.call(document.querySelectorAll('nav.nav a')).forEach(function(n){ n.classList.remove('on'); }); },0);
     }
   }
-  document.getElementById('lgGoogle').onclick=function(){
-    if(GOOGLE_LOGIN_URL && GOOGLE_LOGIN_URL!=='#') location.href=GOOGLE_LOGIN_URL;
-    else { var t=document.getElementById('toast'); t.textContent='Google লগইন এখনও যুক্ত করা হয়নি'; t.classList.add('show'); setTimeout(function(){t.classList.remove('show')},2400); }
-  };
   window.addEventListener('hashchange',sync); sync();
 })();
 </script>
@@ -3350,6 +3347,96 @@ setInterval(fetchFreshAccountConfig, 15000);
     }
   }
   window.addEventListener('hashchange',sync); sync();
+})();
+</script>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+// ==========================================
+// 18. GOOGLE LOGIN + PROFILE (server verified)
+// ==========================================
+(function(){
+  function $(id){return document.getElementById(id)}
+  function toast(m){var t=$('toast'); if(!t)return; t.textContent=m; t.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(function(){t.classList.remove('show')},2600);}
+  var me=null;
+  function esc(v){return String(v==null?'':v).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function setAvatar(box,url,style){
+    if(!box)return;
+    if(url){box.innerHTML='';var im=document.createElement('img');im.src=url;im.alt='Profile';im.referrerPolicy='no-referrer';if(style)im.style.cssText=style;box.appendChild(im);}
+    else box.innerHTML='<svg class="i"><use href="#user"/></svg>';
+  }
+  function renderTx(list){
+    var body=$('trBody'); if(!body)return;
+    list=list||[]; body.innerHTML='';
+    var total=0;
+    list.forEach(function(t){
+      total+=Number(t.amount||0);
+      var tr=document.createElement('tr');
+      tr.innerHTML='<td>'+esc(t.number)+'</td><td>৳'+esc(t.amount)+'</td><td>'+esc(t.status)+'</td>';
+      body.appendChild(tr);
+    });
+    if($('trTotal'))$('trTotal').textContent='৳'+total;
+    if($('trEmpty'))$('trEmpty').style.display=list.length?'none':'block';
+  }
+  function apply(u){
+    me=(u&&u.loggedIn)?u:null;
+    window.__LOGGED_IN__=!!me;
+    if(typeof window.setProfile==='function') window.setProfile(me||{loggedIn:false,balance:0,orders:0,codes:0});
+    $('accName').textContent=me?('Hi, '+me.name):'Hi, Guest';
+    $('accMail').textContent=me?me.email:'লগইন করে অর্ডার করুন';
+    setAvatar($('accAv'),me&&me.avatar,'width:100%;height:100%;border-radius:50%;object-fit:cover');
+    if(!me){setAvatar($('acAvatar'),'');setAvatar(document.querySelector('#avBtn .av-inner'),'');}
+    var lo=$('accLo');
+    lo.querySelector('span').textContent=me?'Logout':'Login';
+    lo.querySelector('use').setAttribute('href',me?'#a-power':'#a-in');
+    lo.onclick=function(){ if(me) logout(); else location.hash='login'; };
+    if(typeof window.renderOrders==='function') window.renderOrders(me?me.orderList:[]);
+    if(typeof window.renderCodes==='function') window.renderCodes(me?me.codeList:[]);
+    renderTx(me?me.transactions:[]);
+    window.dispatchEvent(new Event('authchange'));
+  }
+  function refresh(){
+    return fetch('/api/auth/me',{credentials:'same-origin'}).then(function(r){return r.json()}).then(apply).catch(function(){apply(null)});
+  }
+  window.onRefreshBalance=refresh;
+  function logout(){
+    fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'}).then(function(){apply(null);toast('লগআউট হয়েছে');location.hash='';});
+  }
+  window.submitOrder=function(d,toastFn){
+    var say=toastFn||toast;
+    say('অর্ডার সাবমিট হচ্ছে...');
+    fetch('/api/orders',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})
+      .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
+      .then(function(x){
+        if(!x.ok){say(x.j.error||'অর্ডার হয়নি, আবার চেষ্টা করুন');return;}
+        apply(x.j.user); say('✅ অর্ডার হয়েছে! Order #'+x.j.order.id); location.hash='my-orders';
+      }).catch(function(){say('নেটওয়ার্ক সমস্যা, আবার চেষ্টা করুন');});
+  };
+  function onCredential(resp){
+    toast('Google লগইন যাচাই হচ্ছে...');
+    fetch('/api/auth/google',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential:resp.credential})})
+      .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
+      .then(function(x){
+        if(!x.ok){toast(x.j.error||'লগইন হয়নি, আবার চেষ্টা করুন');return;}
+        apply(x.j); toast('✅ স্বাগতম, '+x.j.name); location.hash='account';
+      }).catch(function(){toast('নেটওয়ার্ক সমস্যা, আবার চেষ্টা করুন');});
+  }
+  function initGoogle(clientId){
+    var tries=0;
+    (function wait(){
+      if(window.google&&google.accounts&&google.accounts.id){
+        google.accounts.id.initialize({client_id:clientId,callback:onCredential,auto_select:false});
+        var box=$('lgGoogle'); box.innerHTML='';
+        google.accounts.id.renderButton(box,{type:'standard',theme:'outline',size:'large',text:'continue_with',shape:'pill',width:320});
+      } else if(++tries<50) setTimeout(wait,200);
+      else if($('lgSetup')) $('lgSetup').textContent='Google লগইন লোড হয়নি, পেজ রিফ্রেশ করুন';
+    })();
+  }
+  fetch('/api/auth/config').then(function(r){return r.json()}).then(function(c){
+    if(c.configured&&c.clientId) initGoogle(c.clientId);
+    else if($('lgSetup')) $('lgSetup').textContent='Google লগইন সেটআপ বাকি — অ্যাডমিন GOOGLE-LOGIN-SETUP.md অনুযায়ী GOOGLE_CLIENT_ID বসালে চালু হবে';
+  }).catch(function(){});
+  refresh();
 })();
 </script>
 </body>

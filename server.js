@@ -15,9 +15,16 @@ const PORT = process.env.PORT || 3000;
 const ROOT_DIR = __dirname;
 
 const ADMIN_PASSWORD = process.env['FFX-PASS'] || process.env.FFX_PASS || '';
+// Google login (Google Identity Services): Client ID public, secret লাগে না।
+// Render Environment এ GOOGLE_CLIENT_ID বসান। SESSION_SECRET দিলে user data
+// GitHub storage এ encrypted sync হয় (লম্বা random মান নিজে বসান, চ্যাটে পাঠাবেন না)।
+const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || process.env.FFX_GOOGLE_CLIENT_ID || process.env['FFX-GOOGLE-CLIENT-ID'] || '').trim();
+const SESSION_SECRET = process.env.SESSION_SECRET || process.env.FFX_SESSION_SECRET || ADMIN_PASSWORD || '';
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT_DIR, 'data'));
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const USER_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const SESSION_MS = 12 * 60 * 60 * 1000;
 const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
 
@@ -209,6 +216,112 @@ function writeLocalConfig(obj) {
   fs.renameSync(tmp, CONFIG_FILE);
 }
 
+
+// ===== User accounts (Google login): profile + wallet + orders =====
+let usersDb = { users: {}, sessions: {} };
+function loadLocalUsers() {
+  try {
+    const j = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
+    if (j && typeof j === 'object') usersDb = { users: j.users || {}, sessions: j.sessions || {} };
+  } catch (e) {}
+  const now = Date.now();
+  Object.keys(usersDb.sessions).forEach(function (k) { if (!usersDb.sessions[k] || usersDb.sessions[k].exp < now) delete usersDb.sessions[k]; });
+}
+function usersKey() { return crypto.createHash('sha256').update('ffx-users:' + SESSION_SECRET).digest(); }
+function encryptUsers() {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', usersKey(), iv);
+  const data = Buffer.concat([c.update(JSON.stringify(usersDb), 'utf8'), c.final()]);
+  return Buffer.from(JSON.stringify({ v: 1, iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: data.toString('base64') }));
+}
+function decryptUsers(buf) {
+  const j = JSON.parse(buf.toString('utf8'));
+  const d = crypto.createDecipheriv('aes-256-gcm', usersKey(), Buffer.from(j.iv, 'base64'));
+  d.setAuthTag(Buffer.from(j.tag, 'base64'));
+  return JSON.parse(Buffer.concat([d.update(Buffer.from(j.data, 'base64')), d.final()]).toString('utf8'));
+}
+function saveUsers() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = USERS_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(usersDb, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, USERS_FILE);
+  if (USE_GH && SESSION_SECRET) {
+    const blob = encryptUsers();
+    enqueue(function () { return ghPut(GH_DIR + '/users.enc.json', blob, 'Update users (encrypted)'); }).catch(function (e) { console.log('Users sync error:', e.message); });
+  }
+}
+async function loadRemoteUsers() {
+  loadLocalUsers();
+  if (!USE_GH || !SESSION_SECRET) return;
+  try {
+    const r = await gh('GET', contentsUrl(GH_DIR + '/users.enc.json') + '?ref=' + encodeURIComponent(GH_BRANCH));
+    if (r.ok) {
+      const j = await r.json();
+      shas[GH_DIR + '/users.enc.json'] = j.sha;
+      const remote = decryptUsers(Buffer.from(j.content, 'base64'));
+      if (remote && typeof remote === 'object') {
+        usersDb = { users: remote.users || {}, sessions: remote.sessions || {} };
+        loadLocalUsersCleanup();
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+        fs.writeFileSync(USERS_FILE, JSON.stringify(usersDb, null, 2), { mode: 0o600 });
+      }
+    }
+  } catch (e) { console.log('Users load error:', e.message); }
+}
+function loadLocalUsersCleanup() {
+  const now = Date.now();
+  Object.keys(usersDb.sessions).forEach(function (k) { if (!usersDb.sessions[k] || usersDb.sessions[k].exp < now) delete usersDb.sessions[k]; });
+}
+function publicUser(u) {
+  return {
+    loggedIn: true, id: u.id, name: u.name, email: u.email, avatar: u.avatar || '',
+    verified: !!u.verified, supportPin: u.supportPin, balance: u.balance || 0,
+    orders: (u.orders || []).length, codes: (u.codes || []).length,
+    orderList: u.orders || [], codeList: u.codes || [], transactions: u.transactions || []
+  };
+}
+function parseCookies(req) {
+  const out = {};
+  String(req.headers.cookie || '').split(';').forEach(function (p) {
+    const i = p.indexOf('='); if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim());
+  });
+  return out;
+}
+function sessionHash(token) { return crypto.createHash('sha256').update(String(token)).digest('hex'); }
+function sessionUser(req) {
+  const t = parseCookies(req).ffx_session;
+  if (!t) return null;
+  const sess = usersDb.sessions[sessionHash(t)];
+  if (!sess || sess.exp < Date.now()) return null;
+  return usersDb.users[sess.userId] || null;
+}
+function sessionCookie(req, value, maxAgeSec) {
+  const https = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+  return 'ffx_session=' + encodeURIComponent(value) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + maxAgeSec + (https ? '; Secure' : '');
+}
+async function verifyGoogleCredential(credential) {
+  if (!GOOGLE_CLIENT_ID) throw new Error('Google লগইন সেটআপ বাকি: Render এ GOOGLE_CLIENT_ID বসান');
+  if (typeof credential !== 'string' || credential.length < 20 || credential.length > 4096) throw new Error('Google লগইন তথ্য ঠিক নেই');
+  let r;
+  try {
+    r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential), { signal: AbortSignal.timeout(15000) });
+  } catch (e) { throw new Error('Google এর সাথে যোগাযোগ করা যাচ্ছে না, আবার চেষ্টা করুন'); }
+  if (!r.ok) throw new Error('Google লগইন যাচাই হয়নি, আবার চেষ্টা করুন');
+  const p = await r.json();
+  const issOk = p.iss === 'accounts.google.com' || p.iss === 'https://accounts.google.com';
+  if (!issOk || p.aud !== GOOGLE_CLIENT_ID || !p.sub || Number(p.exp) * 1000 < Date.now()) throw new Error('Google লগইন যাচাই হয়নি, আবার চেষ্টা করুন');
+  if (String(p.email_verified) !== 'true' || !p.email) throw new Error('Google ইমেইল verified নয়');
+  return p;
+}
+function allPackages() {
+  const defs = getDefaults(), P = config.prod || {}, out = [];
+  PRODUCTS.forEach(function (p) {
+    const list = (P[p.key] && P[p.key].packages) || (defs[p.key] && defs[p.key].packages) || [];
+    list.forEach(function (x) { out.push(x); });
+  });
+  return out;
+}
+
 const storage = { mode: USE_GH ? 'github' : 'local', ok: !USE_GH, error: null, repo: GH_REPO, branch: GH_BRANCH };
 const shas = {};
 let chain = Promise.resolve();
@@ -289,6 +402,7 @@ async function ghDownload(p) {
 let retryTimer = null;
 async function initStorage() {
   loadLocal();
+  loadLocalUsers();
   if (!USE_GH) return;
   if (!GH_REPO) {
     storage.ok = false;
@@ -297,6 +411,7 @@ async function initStorage() {
   }
   try {
     await ensureBranch();
+    await loadRemoteUsers();
     const r = await gh('GET', contentsUrl(GH_DIR + '/config.json') + '?ref=' + encodeURIComponent(GH_BRANCH));
     if (r.ok) {
       const j = await r.json();
@@ -578,8 +693,8 @@ setInterval(function () {
   fails.forEach(function (v, k) { if (now - v.first > LOCK_MS) fails.delete(k); });
 }, 5 * 60 * 1000).unref();
 
-function sendJson(res, code, obj) {
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+function sendJson(res, code, obj, headers) {
+  res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers || {}));
   res.end(JSON.stringify(obj));
 }
 
@@ -647,6 +762,68 @@ function removeUpload(name) {
 
 async function handleApi(req, res, pathname) {
   try {
+    if (req.method === 'GET' && pathname === '/api/auth/config') {
+      return sendJson(res, 200, { configured: !!GOOGLE_CLIENT_ID, clientId: GOOGLE_CLIENT_ID });
+    }
+    if (req.method === 'GET' && pathname === '/api/auth/me') {
+      const u = sessionUser(req);
+      return sendJson(res, 200, u ? publicUser(u) : { loggedIn: false });
+    }
+    if (req.method === 'POST' && pathname === '/api/auth/google') {
+      const body = await readJson(req, 8192);
+      const p = await verifyGoogleCredential(body.credential);
+      let u = usersDb.users[p.sub];
+      if (!u) {
+        u = usersDb.users[p.sub] = {
+          id: p.sub, name: '', email: '', avatar: '', verified: true,
+          supportPin: String(crypto.randomInt(1000000, 10000000)),
+          balance: 0, orders: [], codes: [], transactions: [],
+          createdAt: new Date().toISOString()
+        };
+      }
+      u.name = String(p.name || p.email.split('@')[0]).slice(0, 80);
+      u.email = String(p.email).slice(0, 160);
+      u.avatar = String(p.picture || '').slice(0, 500);
+      u.verified = true;
+      u.lastLogin = new Date().toISOString();
+      const token = crypto.randomBytes(32).toString('base64url');
+      usersDb.sessions[sessionHash(token)] = { userId: u.id, exp: Date.now() + USER_SESSION_MS };
+      saveUsers();
+      return sendJson(res, 200, publicUser(u), { 'Set-Cookie': sessionCookie(req, token, Math.floor(USER_SESSION_MS / 1000)) });
+    }
+    if (req.method === 'POST' && pathname === '/api/auth/logout') {
+      const t = parseCookies(req).ffx_session;
+      if (t) { delete usersDb.sessions[sessionHash(t)]; saveUsers(); }
+      return sendJson(res, 200, { loggedIn: false }, { 'Set-Cookie': sessionCookie(req, '', 0) });
+    }
+    if (req.method === 'POST' && pathname === '/api/orders') {
+      const u = sessionUser(req);
+      if (!u) return sendJson(res, 401, { error: 'আগে Google দিয়ে লগইন করুন' });
+      const body = await readJson(req, 4096);
+      const name = String(body.package || '').slice(0, 100);
+      const price = Number(body.price);
+      const playerId = String(body.playerId || '').replace(/\D/g, '').slice(0, 20);
+      const pay = body.pay === 'Instant Pay' ? 'Instant Pay' : 'Wallet Pay';
+      if (playerId.length < 6) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
+      const pkg = allPackages().filter(function (x) { return x.name === name && Number(x.price) === price; })[0];
+      if (!pkg) return sendJson(res, 400, { error: 'প্যাকেজ/প্রাইস ঠিক নেই, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
+      if (pay === 'Wallet Pay' && (u.balance || 0) < price) return sendJson(res, 400, { error: 'ওয়ালেটে ব্যালেন্স কম। আগে Add Money করুন' });
+      const now = new Date();
+      const fmt = function (d) { return d.toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }); };
+      const order = {
+        id: Date.now().toString(36).toUpperCase() + crypto.randomInt(100, 1000),
+        status: 'Pending', date: fmt(now), updated: fmt(now),
+        package: name, price: price, playerId: playerId, pay: pay
+      };
+      if (pay === 'Wallet Pay') {
+        u.balance = Math.round(((u.balance || 0) - price) * 100) / 100;
+        u.transactions.unshift({ number: order.id, amount: -price, status: 'Order', date: order.date });
+      }
+      u.orders.unshift(order);
+      saveUsers();
+      return sendJson(res, 200, { ok: true, order: order, user: publicUser(u) });
+    }
+
     if (req.method === 'POST' && pathname === '/api/admin/login') {
       if (!ADMIN_PASSWORD) return sendJson(res, 503, { error: 'Render এ FFX-PASS সেট করা নেই। Environment এ FFX-PASS যোগ করে আবার Deploy করুন।' });
       const ip = clientIp(req);
@@ -912,5 +1089,6 @@ function serveFile(filePath, res, cache) {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
   if (!ADMIN_PASSWORD) console.log('⚠️  FFX-PASS সেট করা নেই — /admin লগইন বন্ধ থাকবে');
+  if (!GOOGLE_CLIENT_ID) console.log('⚠️  GOOGLE_CLIENT_ID সেট করা নেই — Google লগইন বন্ধ থাকবে (GOOGLE-LOGIN-SETUP.md দেখুন)');
   console.log(USE_GH ? 'Storage: GitHub (' + (GH_REPO || '?') + ' @ ' + GH_BRANCH + ')' : 'Storage: লোকাল (FFX-G সেট করা নেই)');
 });
