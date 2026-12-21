@@ -64,7 +64,7 @@
       "rules": [
         "https://panelbajar.com/"
       ],
-      "enabled": true,
+      "enabled": false,
       "delivery": "manual"
     }
   ]
