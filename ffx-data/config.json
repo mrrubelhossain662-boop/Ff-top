@@ -46,26 +46,5 @@
     "siteName": "2026 BD Rubel Topup",
     "playUrl": "https://apkadmin.com/njfbts2e9w43/.html"
   },
-  "sections": [
-    {
-      "id": "hucv",
-      "name": "Hucv",
-      "title": "Vv",
-      "pill": "Vvhjuugvvx",
-      "image": null,
-      "packages": [
-        {
-          "id": "pk-6ff3c50fc8a0",
-          "label": "1",
-          "name": "1",
-          "price": 10
-        }
-      ],
-      "rules": [
-        "https://panelbajar.com/"
-      ],
-      "enabled": true,
-      "delivery": "manual"
-    }
-  ]
+  "sections": null
 }
