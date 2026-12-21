@@ -103,6 +103,25 @@
       "enabled": true,
       "delivery": "manual",
       "uidRequired": false
+    },
+    {
+      "id": "guu",
+      "name": "Guu",
+      "title": "Vgh",
+      "pill": "২ সেকেন্ডে টপআপ",
+      "image": null,
+      "packages": [
+        {
+          "id": "pk-784bc9aa16a4",
+          "label": "Ggv",
+          "name": "Ggv",
+          "price": 358
+        }
+      ],
+      "rules": [],
+      "enabled": true,
+      "delivery": "manual",
+      "uidRequired": false
     }
   ],
   "headings": [
@@ -147,7 +166,9 @@
       "id": "bb",
       "title": "Bb",
       "enabled": true,
-      "items": []
+      "items": [
+        "sec:guu"
+      ]
     }
   ]
 }
