@@ -699,16 +699,32 @@ function applyHeadings(html) {
   });
   const secs = {};
   sectionList().forEach(function (x) { if (x.enabled) secs[x.id] = x; });
-  const groups = effectiveHeadings().filter(function (h) { return h.enabled; }).map(function (h) {
-    const cards = h.items.map(function (r) {
-      if (r.indexOf('prod:') === 0) return builtin[r.slice(5)] || '';
-      const x = secs[r.slice(4)];
-      if (!x) return '';
-      return '    <a class="card" href="#sec-' + x.id + '" data-open="sec-' + x.id + '"><div class="thumb ph"><img src="' + esc(sectionImgSrc(x)) + '" alt="' + esc(x.name) + '" loading="lazy" decoding="async"></div><p>' + esc(x.name) + '</p></a>';
-    }).filter(Boolean);
+  const cardFor = function (r) {
+    if (r.indexOf('prod:') === 0) return builtin[r.slice(5)] || '';
+    const x = secs[r.slice(4)];
+    if (!x) return '';
+    return '    <a class="card" href="#sec-' + x.id + '" data-open="sec-' + x.id + '"><div class="thumb ph"><img src="' + esc(sectionImgSrc(x)) + '" alt="' + esc(x.name) + '" loading="lazy" decoding="async"></div><p>' + esc(x.name) + '</p></a>';
+  };
+  const groupHtml = function (title, cards) {
+    return '  <div class="sec"><h2><em>' + esc(title) + '</em></h2></div>\n  <div class="grid">\n' + cards.join('\n') + '\n  </div>';
+  };
+  // Fixed home order (owner rule): every product/heading group first, then the
+  // UID Checker heading+card, then Latest 5 Orders (appended right after this
+  // region by applyLatestOrders). Admin assignments/order are kept for all
+  // other groups; only prod:uc is pulled out of wherever it was assigned and
+  // rendered in its fixed second-last spot. Saved config is not changed, so
+  // Admin heading editing keeps working exactly as before.
+  const allHeadings = effectiveHeadings();
+  let uidTitle = (config.texts && config.texts.sec2) || 'UID CHECKER';
+  allHeadings.forEach(function (h) {
+    if (h.items.indexOf('prod:uc') !== -1 && (h.items.length === 1 || h.id === 'uid-checker')) uidTitle = h.title;
+  });
+  const groups = allHeadings.filter(function (h) { return h.enabled; }).map(function (h) {
+    const cards = h.items.filter(function (r) { return r !== 'prod:uc'; }).map(cardFor).filter(Boolean);
     if (!cards.length) return '';
-    return '  <div class="sec"><h2><em>' + esc(h.title) + '</em></h2></div>\n  <div class="grid">\n' + cards.join('\n') + '\n  </div>';
+    return groupHtml(h.title, cards);
   }).filter(Boolean);
+  if (builtin.uc) groups.push(groupHtml(uidTitle, [builtin.uc]));
   return html.slice(0, start) + groups.join('\n\n') + '\n\n' + html.slice(end);
 }
 function applyTexts(html, inj) {
@@ -809,7 +825,7 @@ function applySeo(html) {
     .replace(/<meta\s+property="og:[^"]*"[^>]*>\s*/gi, '')
     .replace(/<link\s+rel="canonical"[^>]*>\s*/gi, '');
   if (html.indexOf('</head>') >= 0) html = html.replace('</head>', head + '</head>');
-  html = html.split('document.title = siteName;').join("document.title = siteName + ' | Free Fire Diamond Top Up Bangladesh';");
+  html = html.split('document.title = siteName;').join('document.title = ' + JSON.stringify(title) + ';');
   html = html.split('alt="Nickname"').join('alt="BD Rubel Top Up"');
   html = html.replace('<a class="logo" href="#">', '<a class="logo" href="#" aria-label="BD Rubel Top Up — Free Fire Diamond Top Up in Bangladesh">');
   // First home heading becomes the page H1, keeping the exact same visual style.
@@ -827,31 +843,31 @@ function applySeo(html) {
 
 function applyLatestOrders(html) {
   const css = '<style>'
-    + '.latest-orders{--lo-blue:#2563eb;--lo-blue2:#3b82f6;position:relative;margin:16px 0 2px;padding:12px;border-radius:20px;overflow:hidden;background:linear-gradient(145deg,#fff 0%,#eef5ff 58%,#dbeafe 100%);border:1px solid #c9daff;box-shadow:0 5px 0 #111827,0 18px 30px -18px rgba(37,99,235,.75);transform:perspective(900px) rotateX(1.2deg);transform-style:preserve-3d;animation:loFloat 5s ease-in-out infinite}'
+    + '.latest-orders{--lo-blue:#2563eb;--lo-blue2:#3b82f6;position:relative;box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:12px 0 2px;padding:9px;border-radius:16px;overflow:hidden;background:linear-gradient(145deg,#fff 0%,#eef5ff 58%,#dbeafe 100%);border:1px solid #c9daff;box-shadow:0 4px 0 #111827,0 14px 24px -16px rgba(37,99,235,.75);transform:perspective(900px) rotateX(1.2deg);transform-style:preserve-3d;animation:loFloat 5s ease-in-out infinite}'
     + '.latest-orders:before{content:"";position:absolute;inset:-45% -20%;background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,.72) 50%,transparent 58%);transform:translateX(-65%) rotate(4deg);animation:loShine 4.8s ease-in-out infinite;pointer-events:none}'
     + '@keyframes loFloat{0%,100%{transform:perspective(900px) rotateX(1.2deg) translateY(0)}50%{transform:perspective(900px) rotateX(-.6deg) translateY(-3px)}}'
     + '@keyframes loShine{0%,55%{transform:translateX(-65%) rotate(4deg)}85%,100%{transform:translateX(65%) rotate(4deg)}}'
-    + '.lo-head{position:relative;display:flex;align-items:center;gap:8px;transform:translateZ(24px)}'
-    + '.lo-ic{width:34px;height:34px;flex:0 0 34px;border-radius:11px;background:linear-gradient(135deg,var(--lo-blue2),#1d4ed8);color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:0 4px 0 #111827,0 9px 16px -8px rgba(37,99,235,.9);transform:rotate(-4deg)}'
-    + '.lo-head h2{margin:0;font-size:17.5px;line-height:1.1;color:#0f172a;letter-spacing:-.3px}'
-    + '.lo-live{margin-top:2px;color:var(--lo-blue);font-weight:800;font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;animation:loLivePulse 1.5s ease-in-out infinite}.lo-live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--lo-blue);margin-right:6px;box-shadow:0 0 0 0 rgba(37,99,235,.55);animation:loPulse 1.5s infinite}'
+    + '.lo-head{position:relative;display:flex;align-items:center;gap:7px;min-width:0;transform:translateZ(24px)}'
+    + '.lo-ic{width:28px;height:28px;flex:0 0 28px;border-radius:9px;background:linear-gradient(135deg,var(--lo-blue2),#1d4ed8);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;box-shadow:0 3px 0 #111827,0 8px 14px -8px rgba(37,99,235,.9);transform:rotate(-4deg)}'
+    + '.lo-head h2{margin:0;font-size:15px;line-height:1.1;color:#0f172a;letter-spacing:-.3px}'
+    + '.lo-live{margin-top:1px;color:var(--lo-blue);font-weight:800;font-size:9.5px;text-transform:uppercase;letter-spacing:.7px;animation:loLivePulse 1.5s ease-in-out infinite}.lo-live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--lo-blue);margin-right:6px;box-shadow:0 0 0 0 rgba(37,99,235,.55);animation:loPulse 1.5s infinite}'
     + '@keyframes loPulse{70%{box-shadow:0 0 0 7px rgba(37,99,235,0)}100%{box-shadow:0 0 0 0 rgba(37,99,235,0)}}'
     + '@keyframes loLivePulse{0%,100%{opacity:.72;text-shadow:0 0 0 rgba(37,99,235,0)}50%{opacity:1;text-shadow:0 0 9px rgba(37,99,235,.65)}}'
-    + '.lo-refresh{margin-left:auto;width:33px;height:33px;flex:0 0 33px;border-radius:50%;border:1px solid #c9daff;background:#fff;color:var(--lo-blue);font-size:17px;cursor:pointer;box-shadow:0 3px 0 #111827;transition:.2s}.lo-refresh:active{transform:translateY(2px);box-shadow:0 1px 0 #111827}'
+    + '.lo-refresh{margin-left:auto;width:28px;height:28px;flex:0 0 28px;border-radius:50%;border:1px solid #c9daff;background:#fff;color:var(--lo-blue);font-size:15px;cursor:pointer;box-shadow:0 3px 0 #111827;transition:.2s}.lo-refresh:active{transform:translateY(2px);box-shadow:0 1px 0 #111827}'
     + '.lo-refresh.spin{animation:loSpin .7s linear infinite}@keyframes loSpin{to{transform:rotate(360deg)}}'
-    + '.lo-list{position:relative;margin-top:9px;display:grid;gap:6px;transform:translateZ(16px)}'
-    + '.lo-row{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:1px solid #e1e8f5;border-radius:13px;padding:7px 9px;box-shadow:0 3px 0 rgba(17,24,39,.9),0 10px 18px -14px rgba(20,40,90,.7);animation:loIn .55s cubic-bezier(.2,1.35,.3,1) both;animation-delay:calc(var(--i)*70ms);transition:transform .25s,box-shadow .25s}'
+    + '.lo-list{position:relative;margin-top:7px;display:grid;gap:5px;min-width:0;transform:translateZ(16px)}'
+    + '.lo-row{display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;max-width:100%;min-width:0;background:rgba(255,255,255,.94);border:1px solid #e1e8f5;border-radius:11px;padding:5px 7px;box-shadow:0 2px 0 rgba(17,24,39,.9),0 8px 15px -12px rgba(20,40,90,.7);animation:loIn .55s cubic-bezier(.2,1.35,.3,1) both;animation-delay:calc(var(--i)*70ms);transition:transform .25s,box-shadow .25s}'
     + '.lo-row:hover{transform:perspective(600px) rotateX(-2deg) translateY(-2px);box-shadow:0 5px 0 rgba(17,24,39,.9),0 16px 22px -14px rgba(37,99,235,.75)}'
     + '@keyframes loIn{from{opacity:0;transform:perspective(600px) rotateX(18deg) translateY(12px) scale(.97)}to{opacity:1;transform:perspective(600px) rotateX(0) translateY(0) scale(1)}}'
-    + '.lo-av{position:relative;width:34px;height:34px;flex:0 0 34px;border-radius:50%;border:2px solid var(--lo-blue);background:linear-gradient(135deg,#eff6ff,#dbeafe);color:var(--lo-blue);display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:800;overflow:hidden;box-shadow:0 4px 10px -5px rgba(37,99,235,.9)}'
+    + '.lo-av{position:relative;width:28px;height:28px;flex:0 0 28px;border-radius:50%;border:2px solid var(--lo-blue);background:linear-gradient(135deg,#eff6ff,#dbeafe);color:var(--lo-blue);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;overflow:hidden;box-shadow:0 4px 10px -5px rgba(37,99,235,.9)}'
     + '.lo-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}'
-    + '.lo-main{min-width:0;flex:1}.lo-top{display:flex;gap:7px;align-items:baseline;min-width:0}.lo-name{font-size:12.5px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lo-date{color:#666b85;font-size:10px;white-space:nowrap}'
-    + '.lo-pkg{color:#666b85;font-size:11px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
-    + '.lo-price{font-size:12px;font-weight:800;color:var(--lo-blue);white-space:nowrap}'
-    + '.lo-status{border-radius:999px;padding:3.5px 7px;font-weight:800;font-size:10px;white-space:nowrap;background:#fff4d6;color:#9a6a00}'
+    + '.lo-main{min-width:0;flex:1 1 auto}.lo-top{display:flex;gap:2px 6px;align-items:baseline;min-width:0;flex-wrap:wrap}.lo-name{font-size:11.5px;font-weight:800;color:#0f172a;overflow-wrap:anywhere}.lo-date{color:#666b85;font-size:9px;overflow-wrap:anywhere}'
+    + '.lo-pkg{color:#666b85;font-size:10px;margin-top:1px;overflow-wrap:anywhere}'
+    + '.lo-side{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:0 0 auto;min-width:0}.lo-price{font-size:11px;font-weight:800;color:var(--lo-blue);white-space:nowrap}'
+    + '.lo-status{border-radius:999px;padding:2px 5px;font-weight:800;font-size:9px;line-height:1.25;white-space:nowrap;background:#fff4d6;color:#9a6a00}'
     + '.lo-status.completed{background:#dcf7e5;color:#14914d}.lo-status.cancelled,.lo-status.rejected{background:#ffe1e1;color:#c62828}'
-    + '.lo-empty{background:#fff;border:1px solid #e1e8f5;border-radius:14px;padding:12px;text-align:center;color:#666b85;font-size:12.5px}'
-    + '@media(max-width:560px){.latest-orders{padding:10px;border-radius:18px}.lo-head h2{font-size:16.5px}.lo-row{gap:7px;padding:6.5px 8px}.lo-av{width:32px;height:32px;flex-basis:32px}.lo-status{padding:3.5px 6px}.lo-top{gap:5px}.lo-date{font-size:9.5px}}'
+    + '.lo-empty{background:#fff;border:1px solid #e1e8f5;border-radius:11px;padding:9px;text-align:center;color:#666b85;font-size:11.5px}'
+    + '@media(max-width:560px){.latest-orders{padding:8px;border-radius:15px;margin-top:10px}.lo-head h2{font-size:14.5px}.lo-ic{width:26px;height:26px;flex-basis:26px}.lo-refresh{width:26px;height:26px;flex-basis:26px}.lo-row{gap:5px;padding:5px 6px}.lo-av{width:26px;height:26px;flex-basis:26px}.lo-name{font-size:11px}.lo-date{font-size:8.5px}.lo-pkg{font-size:9.5px}.lo-price{font-size:10.5px}.lo-status{padding:2px 5px;font-size:8.5px}.lo-top{gap:1px 5px}}'
     + '@media(prefers-reduced-motion:reduce){.latest-orders,.latest-orders:before,.lo-live,.lo-live i,.lo-row{animation:none!important}.latest-orders{transform:none}}'
     + '</style>';
   const box = css
@@ -866,7 +882,7 @@ function applyLatestOrders(html) {
     + 'function when(o){var d=o.createdAt?new Date(o.createdAt):null;if(d&&!isNaN(d))return d.toLocaleString("en-GB",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true,timeZone:"Asia/Dhaka"});return o.date||""}'
     + 'function load(){btn.classList.add("spin");fetch("/api/latest-orders",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){'
     + 'var a=(j&&j.orders)||[];if(!a.length){list.innerHTML=\'<div class="lo-empty">এখনো কোনো অর্ডার নেই</div>\';return}'
-    + 'list.innerHTML=a.map(function(o,i){var st=String(o.status||"Pending");var av=o.avatar?\'<img src="\'+esc(o.avatar)+\'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">\':"";return \'<div class="lo-row" style="--i:\'+i+\'"><div class="lo-av">\'+esc(o.initial||"U")+av+\'</div><div class="lo-main"><div class="lo-top"><span class="lo-name">\'+esc(o.name)+\'</span><span class="lo-date">\'+esc(when(o))+\'</span></div><div class="lo-pkg">\'+esc(o.package)+\'</div></div><div class="lo-price">- \'+Number(o.price||0).toFixed(2)+\' ৳</div><div class="lo-status \'+esc(st.toLowerCase())+\'">\'+(st==="Completed"?"✓ ":"")+esc(st)+\'</div></div>\'}).join("");'
+    + 'list.innerHTML=a.map(function(o,i){var st=String(o.status||"Pending");var av=o.avatar?\'<img src="\'+esc(o.avatar)+\'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">\':"";return \'<div class="lo-row" style="--i:\'+i+\'"><div class="lo-av">\'+esc(o.initial||"U")+av+\'</div><div class="lo-main"><div class="lo-top"><span class="lo-name">\'+esc(o.name)+\'</span><span class="lo-date">\'+esc(when(o))+\'</span></div><div class="lo-pkg">\'+esc(o.package)+\'</div></div><div class="lo-side"><div class="lo-price">- \'+Number(o.price||0).toFixed(2)+\' ৳</div><div class="lo-status \'+esc(st.toLowerCase())+\'">\'+(st==="Completed"?"✓ ":"")+esc(st)+\'</div></div></div>\'}).join("");'
     + '}).catch(function(){list.innerHTML=\'<div class="lo-empty">Orders load করা যায়নি</div>\'}).then(function(){btn.classList.remove("spin")})}'
     + 'btn.addEventListener("click",load);load();setInterval(load,15000);})();</script>';
   const homeStart = html.indexOf('<main class="wrap" id="homeView">');
@@ -1447,7 +1463,11 @@ async function handleApi(req, res, pathname) {
         const ref = 'sec:' + targetSecId;
         hs.forEach(function (h) { h.items = h.items.filter(function (r) { return r !== ref; }); });
         if (body.action !== 'delete') {
-          const dest = hs.filter(function (h) { return h.id === wantHeading; })[0] || hs[0];
+          // No heading chosen: default to the first non-UID-Checker heading so
+          // new products land above UID Checker (which stays second-last).
+          const dest = hs.filter(function (h) { return h.id === wantHeading; })[0]
+            || hs.filter(function (h) { return h.id !== 'uid-checker' && h.items.indexOf('prod:uc') === -1; })[0]
+            || hs[0];
           if (dest) dest.items.push(ref);
         }
         headingsNext = sanitizeHeadings(hs);
@@ -1501,7 +1521,10 @@ async function handleApi(req, res, pathname) {
       } else if (body.action === 'delete') {
         const i = idxOf(); if (i < 0) throw new Error('Heading পাওয়া যায়নি');
         const old = list.splice(i, 1)[0];
-        if (list.length) old.items.forEach(function (r) { if (list[0].items.indexOf(r) === -1) list[0].items.push(r); });
+        // Orphaned cards go to the first non-UID-Checker heading when there
+        // is one, so products never end up under the UID Checker heading.
+        const destH = list.filter(function (h) { return h.id !== 'uid-checker' && h.items.indexOf('prod:uc') === -1; })[0] || list[0];
+        if (destH) old.items.forEach(function (r) { if (destH.items.indexOf(r) === -1) destH.items.push(r); });
       } else if (body.action === 'move') {
         const i = idxOf(); const to = i + (body.dir === 'up' ? -1 : 1);
         if (i < 0 || to < 0 || to >= list.length) throw new Error('সরানো যাচ্ছে না');
