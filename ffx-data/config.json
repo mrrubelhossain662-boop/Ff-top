@@ -149,12 +149,6 @@
       "items": [
         "prod:uc"
       ]
-    },
-    {
-      "id": "gg",
-      "title": "Gg",
-      "enabled": true,
-      "items": []
     }
   ]
 }
