@@ -46,27 +46,7 @@
     "siteName": "2026 BD Rubel Topup",
     "playUrl": "https://apkadmin.com/njfbts2e9w43/.html"
   },
-  "sections": [
-    {
-      "id": "guu",
-      "name": "Guu",
-      "title": "Vgh",
-      "pill": "২ সেকেন্ডে টপআপ",
-      "image": null,
-      "packages": [
-        {
-          "id": "pk-784bc9aa16a4",
-          "label": "Ggv",
-          "name": "Ggv",
-          "price": 358
-        }
-      ],
-      "rules": [],
-      "enabled": true,
-      "delivery": "manual",
-      "uidRequired": false
-    }
-  ],
+  "sections": null,
   "headings": [
     {
       "id": "free-fire-topup",
@@ -79,7 +59,6 @@
         "prod:wl",
         "prod:lu",
         "prod:in",
-        "sec:guu",
         "prod:uc"
       ]
     }
