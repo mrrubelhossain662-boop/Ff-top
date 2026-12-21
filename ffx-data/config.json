@@ -66,5 +66,35 @@
       "delivery": "manual",
       "uidRequired": false
     }
+  ],
+  "headings": [
+    {
+      "id": "free-fire-topup",
+      "title": "FREE FIRE TOPUP",
+      "enabled": true,
+      "items": [
+        "prod:ff",
+        "prod:uid",
+        "prod:wm",
+        "prod:wl",
+        "prod:lu",
+        "prod:in",
+        "sec:diamond"
+      ]
+    },
+    {
+      "id": "uid-checker",
+      "title": "UID CHECKER",
+      "enabled": true,
+      "items": [
+        "prod:uc"
+      ]
+    },
+    {
+      "id": "gg",
+      "title": "Gg",
+      "enabled": true,
+      "items": []
+    }
   ]
 }
