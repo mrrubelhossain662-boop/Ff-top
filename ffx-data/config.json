@@ -139,14 +139,7 @@
         "sec:diamond",
         "sec:hucv",
         "sec:hucv-2",
-        "sec:guu"
-      ]
-    },
-    {
-      "id": "uid-checker",
-      "title": "UID CHECKER",
-      "enabled": true,
-      "items": [
+        "sec:guu",
         "prod:uc"
       ]
     }
