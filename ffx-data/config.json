@@ -137,7 +137,9 @@
         "prod:lu",
         "prod:in",
         "sec:diamond",
-        "sec:guu"
+        "sec:guu",
+        "sec:hucv",
+        "sec:hucv-2"
       ]
     },
     {
@@ -153,15 +155,6 @@
       "title": "Gg",
       "enabled": true,
       "items": []
-    },
-    {
-      "id": "ok",
-      "title": "Ok",
-      "enabled": true,
-      "items": [
-        "sec:hucv",
-        "sec:hucv-2"
-      ]
     }
   ]
 }
