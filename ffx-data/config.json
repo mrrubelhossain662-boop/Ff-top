@@ -62,7 +62,7 @@
         }
       ],
       "rules": [],
-      "enabled": false,
+      "enabled": true,
       "delivery": "code"
     }
   ]
