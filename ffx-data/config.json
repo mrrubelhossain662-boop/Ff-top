@@ -65,6 +65,25 @@
       "enabled": true,
       "delivery": "manual",
       "uidRequired": false
+    },
+    {
+      "id": "hucv",
+      "name": "Hucv",
+      "title": "HUCV",
+      "pill": "২ সেকেন্ডে টপআপ",
+      "image": null,
+      "packages": [
+        {
+          "id": "pk-d28617bc0909",
+          "label": "Q",
+          "name": "Q",
+          "price": 18
+        }
+      ],
+      "rules": [],
+      "enabled": true,
+      "delivery": "manual",
+      "uidRequired": false
     }
   ],
   "headings": [
@@ -94,7 +113,9 @@
       "id": "gg",
       "title": "Gg",
       "enabled": true,
-      "items": []
+      "items": [
+        "sec:hucv"
+      ]
     }
   ]
 }
