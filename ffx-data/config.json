@@ -84,6 +84,25 @@
       "enabled": true,
       "delivery": "manual",
       "uidRequired": false
+    },
+    {
+      "id": "hucv-2",
+      "name": "Hucv",
+      "title": "e.g my",
+      "pill": "২ সেকেন্ডে টপআপ",
+      "image": null,
+      "packages": [
+        {
+          "id": "pk-5958d6bc4438",
+          "label": "55555",
+          "name": "55555",
+          "price": 2222
+        }
+      ],
+      "rules": [],
+      "enabled": true,
+      "delivery": "manual",
+      "uidRequired": false
     }
   ],
   "headings": [
@@ -120,7 +139,8 @@
       "title": "Ok",
       "enabled": true,
       "items": [
-        "sec:hucv"
+        "sec:hucv",
+        "sec:hucv-2"
       ]
     }
   ]
