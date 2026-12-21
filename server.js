@@ -303,15 +303,29 @@ async function verifyGoogleCredential(credential) {
   if (!GOOGLE_CLIENT_ID) throw new Error('Google লগইন সেটআপ বাকি: Render এ GOOGLE_CLIENT_ID বসান');
   if (typeof credential !== 'string' || credential.length < 20 || credential.length > 4096) throw new Error('Google লগইন তথ্য ঠিক নেই');
   let r;
+  const isIdToken = credential.split('.').length === 3;
   try {
-    r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential), { signal: AbortSignal.timeout(15000) });
+    r = await fetch('https://oauth2.googleapis.com/tokeninfo?' + (isIdToken ? 'id_token=' : 'access_token=') + encodeURIComponent(credential), { signal: AbortSignal.timeout(15000) });
   } catch (e) { throw new Error('Google এর সাথে যোগাযোগ করা যাচ্ছে না, আবার চেষ্টা করুন'); }
   if (!r.ok) throw new Error('Google লগইন যাচাই হয়নি, আবার চেষ্টা করুন');
   const p = await r.json();
-  const issOk = p.iss === 'accounts.google.com' || p.iss === 'https://accounts.google.com';
-  if (!issOk || p.aud !== GOOGLE_CLIENT_ID || !p.sub || Number(p.exp) * 1000 < Date.now()) throw new Error('Google লগইন যাচাই হয়নি, আবার চেষ্টা করুন');
-  if (String(p.email_verified) !== 'true' || !p.email) throw new Error('Google ইমেইল verified নয়');
-  return p;
+  if (isIdToken) {
+    const issOk = p.iss === 'accounts.google.com' || p.iss === 'https://accounts.google.com';
+    if (!issOk || p.aud !== GOOGLE_CLIENT_ID || !p.sub || Number(p.exp) * 1000 < Date.now()) throw new Error('Google লগইন যাচাই হয়নি, আবার চেষ্টা করুন');
+    if (String(p.email_verified) !== 'true' || !p.email) throw new Error('Google ইমেইল verified নয়');
+    return p;
+  }
+  /* Access token (custom button popup flow): aud + মেয়াদ যাচাই, তারপর userinfo থেকে প্রোফাইল */
+  if (p.aud !== GOOGLE_CLIENT_ID || !(Number(p.expires_in) > 0)) throw new Error('Google লগইন যাচাই হয়নি, আবার চেষ্টা করুন');
+  let ur;
+  try {
+    ur = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: 'Bearer ' + credential }, signal: AbortSignal.timeout(15000) });
+  } catch (e) { throw new Error('Google এর সাথে যোগাযোগ করা যাচ্ছে না, আবার চেষ্টা করুন'); }
+  if (!ur.ok) throw new Error('Google লগইন যাচাই হয়নি, আবার চেষ্টা করুন');
+  const u = await ur.json();
+  if (!u.sub) throw new Error('Google লগইন যাচাই হয়নি, আবার চেষ্টা করুন');
+  if (String(u.email_verified) !== 'true' || !u.email) throw new Error('Google ইমেইল verified নয়');
+  return u;
 }
 function allPackages() {
   const defs = getDefaults(), P = config.prod || {}, out = [];
