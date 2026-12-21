@@ -113,6 +113,12 @@
       "id": "gg",
       "title": "Gg",
       "enabled": true,
+      "items": []
+    },
+    {
+      "id": "ok",
+      "title": "Ok",
+      "enabled": true,
       "items": [
         "sec:hucv"
       ]
