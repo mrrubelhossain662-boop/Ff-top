@@ -48,25 +48,6 @@
   },
   "sections": [
     {
-      "id": "hucv-2",
-      "name": "Hucv",
-      "title": "e.g my",
-      "pill": "২ সেকেন্ডে টপআপ",
-      "image": null,
-      "packages": [
-        {
-          "id": "pk-5958d6bc4438",
-          "label": "55555",
-          "name": "55555",
-          "price": 2222
-        }
-      ],
-      "rules": [],
-      "enabled": true,
-      "delivery": "manual",
-      "uidRequired": false
-    },
-    {
       "id": "guu",
       "name": "Guu",
       "title": "Vgh",
@@ -98,7 +79,6 @@
         "prod:wl",
         "prod:lu",
         "prod:in",
-        "sec:hucv-2",
         "sec:guu",
         "prod:uc"
       ]
