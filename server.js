@@ -39,6 +39,7 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.json': 'application/json; charset=utf-8',
  '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
   '.ico': 'image/x-icon'
 };
 
@@ -706,8 +707,7 @@ function applyHeadings(html) {
       return '    <a class="card" href="#sec-' + x.id + '" data-open="sec-' + x.id + '"><div class="thumb ph"><img src="' + esc(sectionImgSrc(x)) + '" alt="' + esc(x.name) + '" loading="lazy" decoding="async"></div><p>' + esc(x.name) + '</p></a>';
     }).filter(Boolean);
     if (!cards.length) return '';
-    const afterLatest = h.items.indexOf('prod:uc') >= 0 ? '\n  <!--LATEST_ORDERS_AFTER_UID_CHECKER-->' : '';
-    return '  <div class="sec"><h2><em>' + esc(h.title) + '</em></h2></div>\n  <div class="grid">\n' + cards.join('\n') + '\n  </div>' + afterLatest;
+    return '  <div class="sec"><h2><em>' + esc(h.title) + '</em></h2></div>\n  <div class="grid">\n' + cards.join('\n') + '\n  </div>';
   }).filter(Boolean);
   return html.slice(0, start) + groups.join('\n\n') + '\n\n' + html.slice(end);
 }
@@ -737,33 +737,122 @@ function applyTexts(html, inj) {
 }
 
 
+const SITE_URL = 'https://bdrubeltopup.cyou/';
+const ROBOTS_TXT = 'User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n\nSitemap: ' + SITE_URL + 'sitemap.xml\n';
+const SITEMAP_XML = '<?xml version="1.0" encoding="UTF-8"?>\n'
+  + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+  + '  <url>\n    <loc>' + SITE_URL + '</loc>\n    <lastmod>2026-12-22</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>\n';
+
+function applySeo(html) {
+  const title = 'BD Rubel Top Up | Free Fire Diamond Top Up in Bangladesh';
+  const description = 'BD Rubel Top Up (BDRubelTopUp) — Free Fire Diamond Top Up in Bangladesh. FF UID top-up, weekly/monthly packages, FF likes and more, with easy ordering and support.';
+  const keywords = 'BD Rubel Top Up, BDRubelTopUp, BD Rubel Topup, Free Fire Diamond Top Up, FF Diamond Top Up, Free Fire top up Bangladesh, FF UID top up, diamond top up BD, weekly monthly top up, FF likes';
+  const image = SITE_URL + 'Main%20logo.jpg';
+  const ld = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': SITE_URL + '#website',
+        url: SITE_URL,
+        name: 'BD Rubel Top Up',
+        alternateName: ['BDRubelTopUp', 'BD Rubel Topup', 'bdrubeltopup'],
+        description: description,
+        inLanguage: ['bn-BD', 'en']
+      },
+      {
+        '@type': 'Organization',
+        '@id': SITE_URL + '#organization',
+        url: SITE_URL,
+        name: 'BD Rubel Top Up',
+        alternateName: ['BDRubelTopUp', 'BD Rubel Topup'],
+        logo: image,
+        sameAs: ['https://t.me/bdrubeltopup', 'https://www.youtube.com/@bdrubeltopup']
+      },
+      {
+        '@type': 'WebPage',
+        '@id': SITE_URL + '#webpage',
+        url: SITE_URL,
+        name: title,
+        description: description,
+        isPartOf: { '@id': SITE_URL + '#website' },
+        about: { '@id': SITE_URL + '#organization' },
+        inLanguage: ['bn-BD', 'en']
+      }
+    ]
+  };
+  const head = '<!-- BD Rubel Top Up SEO -->\n'
+    + '<title>' + title + '</title>\n'
+    + '<meta name="description" content="' + description + '">\n'
+    + '<meta name="keywords" content="' + keywords + '">\n'
+    + '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">\n'
+    + '<meta name="author" content="BD Rubel Top Up">\n'
+    + '<link rel="canonical" href="' + SITE_URL + '">\n'
+    + '<meta property="og:type" content="website">\n'
+    + '<meta property="og:locale" content="bn_BD">\n'
+    + '<meta property="og:site_name" content="BD Rubel Top Up">\n'
+    + '<meta property="og:title" content="' + title + '">\n'
+    + '<meta property="og:description" content="' + description + '">\n'
+    + '<meta property="og:url" content="' + SITE_URL + '">\n'
+    + '<meta property="og:image" content="' + image + '">\n'
+    + '<meta property="og:image:alt" content="BD Rubel Top Up logo">\n'
+    + '<meta name="twitter:card" content="summary_large_image">\n'
+    + '<meta name="twitter:title" content="' + title + '">\n'
+    + '<meta name="twitter:description" content="' + description + '">\n'
+    + '<meta name="twitter:image" content="' + image + '">\n'
+    + '<script type="application/ld+json">' + JSON.stringify(ld).replace(/</g, '\\u003c') + '</script>\n'
+    + '<style>.sec h1{font-size:21px;font-weight:800;letter-spacing:-.5px;margin:0}.sec h1 em{font-style:normal;background:linear-gradient(90deg,#3b82f6,#2563eb);-webkit-background-clip:text;background-clip:text;color:transparent}</style>\n';
+  html = html
+    .replace(/<title>[\s\S]*?<\/title>\s*/i, '')
+    .replace(/<meta\s+name="(?:description|keywords|robots|author)"[^>]*>\s*/gi, '')
+    .replace(/<meta\s+name="twitter:[^"]*"[^>]*>\s*/gi, '')
+    .replace(/<meta\s+property="og:[^"]*"[^>]*>\s*/gi, '')
+    .replace(/<link\s+rel="canonical"[^>]*>\s*/gi, '');
+  if (html.indexOf('</head>') >= 0) html = html.replace('</head>', head + '</head>');
+  html = html.split('document.title = siteName;').join("document.title = siteName + ' | Free Fire Diamond Top Up Bangladesh';");
+  html = html.split('alt="Nickname"').join('alt="BD Rubel Top Up"');
+  html = html.replace('<a class="logo" href="#">', '<a class="logo" href="#" aria-label="BD Rubel Top Up — Free Fire Diamond Top Up in Bangladesh">');
+  // First home heading becomes the page H1, keeping the exact same visual style.
+  html = html.replace('<div class="sec"><h2><em>', '<div class="sec"><h1><em>');
+  const h1Close = html.indexOf('</em></h2></div>');
+  if (h1Close >= 0) html = html.slice(0, h1Close) + '</em></h1></div>' + html.slice(h1Close + '</em></h2></div>'.length);
+  // One visible, natural brand line in the footer (no hidden keyword text).
+  if (html.indexOf('class="seo-brand"') < 0) {
+    html = html.replace('<p class="copy">',
+      '<p class="seo-brand" style="text-align:center;font-size:12.5px;line-height:1.6;color:#666b85;margin:0 0 6px">'
+      + '<strong>BD Rubel Top Up</strong> (BDRubelTopUp) — Free Fire Diamond Top Up in Bangladesh: FF UID top-up, weekly/monthly packages and FF likes.</p>\n    <p class="copy">');
+  }
+  return html;
+}
+
 function applyLatestOrders(html) {
   const css = '<style>'
     + '.latest-orders{--lo-blue:#2563eb;--lo-blue2:#3b82f6;position:relative;margin:16px 0 2px;padding:12px;border-radius:20px;overflow:hidden;background:linear-gradient(145deg,#fff 0%,#eef5ff 58%,#dbeafe 100%);border:1px solid #c9daff;box-shadow:0 5px 0 #111827,0 18px 30px -18px rgba(37,99,235,.75);transform:perspective(900px) rotateX(1.2deg);transform-style:preserve-3d;animation:loFloat 5s ease-in-out infinite}'
     + '.latest-orders:before{content:"";position:absolute;inset:-45% -20%;background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,.72) 50%,transparent 58%);transform:translateX(-65%) rotate(4deg);animation:loShine 4.8s ease-in-out infinite;pointer-events:none}'
     + '@keyframes loFloat{0%,100%{transform:perspective(900px) rotateX(1.2deg) translateY(0)}50%{transform:perspective(900px) rotateX(-.6deg) translateY(-3px)}}'
     + '@keyframes loShine{0%,55%{transform:translateX(-65%) rotate(4deg)}85%,100%{transform:translateX(65%) rotate(4deg)}}'
-    + '.lo-head{position:relative;display:flex;align-items:center;gap:9px;transform:translateZ(24px)}'
-    + '.lo-ic{width:38px;height:38px;flex:0 0 38px;border-radius:12px;background:linear-gradient(135deg,var(--lo-blue2),#1d4ed8);color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;box-shadow:0 5px 0 #111827,0 10px 18px -8px rgba(37,99,235,.9);transform:rotate(-4deg)}'
-    + '.lo-head h2{margin:0;font-size:19px;line-height:1.1;color:#0f172a;letter-spacing:-.3px}'
-    + '.lo-live{margin-top:3px;color:var(--lo-blue);font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.7px}.lo-live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#22c55e;margin-right:6px;box-shadow:0 0 0 0 rgba(34,197,94,.55);animation:loPulse 1.5s infinite}'
-    + '@keyframes loPulse{70%{box-shadow:0 0 0 7px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}'
-    + '.lo-refresh{margin-left:auto;width:36px;height:36px;flex:0 0 36px;border-radius:50%;border:1px solid #c9daff;background:#fff;color:var(--lo-blue);font-size:19px;cursor:pointer;box-shadow:0 3px 0 #111827;transition:.2s}.lo-refresh:active{transform:translateY(2px);box-shadow:0 1px 0 #111827}'
+    + '.lo-head{position:relative;display:flex;align-items:center;gap:8px;transform:translateZ(24px)}'
+    + '.lo-ic{width:34px;height:34px;flex:0 0 34px;border-radius:11px;background:linear-gradient(135deg,var(--lo-blue2),#1d4ed8);color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:0 4px 0 #111827,0 9px 16px -8px rgba(37,99,235,.9);transform:rotate(-4deg)}'
+    + '.lo-head h2{margin:0;font-size:17.5px;line-height:1.1;color:#0f172a;letter-spacing:-.3px}'
+    + '.lo-live{margin-top:2px;color:var(--lo-blue);font-weight:800;font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;animation:loLivePulse 1.5s ease-in-out infinite}.lo-live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--lo-blue);margin-right:6px;box-shadow:0 0 0 0 rgba(37,99,235,.55);animation:loPulse 1.5s infinite}'
+    + '@keyframes loPulse{70%{box-shadow:0 0 0 7px rgba(37,99,235,0)}100%{box-shadow:0 0 0 0 rgba(37,99,235,0)}}'
+    + '@keyframes loLivePulse{0%,100%{opacity:.72;text-shadow:0 0 0 rgba(37,99,235,0)}50%{opacity:1;text-shadow:0 0 9px rgba(37,99,235,.65)}}'
+    + '.lo-refresh{margin-left:auto;width:33px;height:33px;flex:0 0 33px;border-radius:50%;border:1px solid #c9daff;background:#fff;color:var(--lo-blue);font-size:17px;cursor:pointer;box-shadow:0 3px 0 #111827;transition:.2s}.lo-refresh:active{transform:translateY(2px);box-shadow:0 1px 0 #111827}'
     + '.lo-refresh.spin{animation:loSpin .7s linear infinite}@keyframes loSpin{to{transform:rotate(360deg)}}'
-    + '.lo-list{position:relative;margin-top:10px;display:grid;gap:7px;transform:translateZ(16px)}'
-    + '.lo-row{display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.94);border:1px solid #e1e8f5;border-radius:14px;padding:8px 10px;box-shadow:0 3px 0 rgba(17,24,39,.9),0 10px 18px -14px rgba(20,40,90,.7);animation:loIn .55s cubic-bezier(.2,1.35,.3,1) both;animation-delay:calc(var(--i)*70ms);transition:transform .25s,box-shadow .25s}'
+    + '.lo-list{position:relative;margin-top:9px;display:grid;gap:6px;transform:translateZ(16px)}'
+    + '.lo-row{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:1px solid #e1e8f5;border-radius:13px;padding:7px 9px;box-shadow:0 3px 0 rgba(17,24,39,.9),0 10px 18px -14px rgba(20,40,90,.7);animation:loIn .55s cubic-bezier(.2,1.35,.3,1) both;animation-delay:calc(var(--i)*70ms);transition:transform .25s,box-shadow .25s}'
     + '.lo-row:hover{transform:perspective(600px) rotateX(-2deg) translateY(-2px);box-shadow:0 5px 0 rgba(17,24,39,.9),0 16px 22px -14px rgba(37,99,235,.75)}'
     + '@keyframes loIn{from{opacity:0;transform:perspective(600px) rotateX(18deg) translateY(12px) scale(.97)}to{opacity:1;transform:perspective(600px) rotateX(0) translateY(0) scale(1)}}'
-    + '.lo-av{position:relative;width:38px;height:38px;flex:0 0 38px;border-radius:50%;border:2px solid var(--lo-blue);background:linear-gradient(135deg,#eff6ff,#dbeafe);color:var(--lo-blue);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;overflow:hidden;box-shadow:0 4px 10px -5px rgba(37,99,235,.9)}'
+    + '.lo-av{position:relative;width:34px;height:34px;flex:0 0 34px;border-radius:50%;border:2px solid var(--lo-blue);background:linear-gradient(135deg,#eff6ff,#dbeafe);color:var(--lo-blue);display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:800;overflow:hidden;box-shadow:0 4px 10px -5px rgba(37,99,235,.9)}'
     + '.lo-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}'
-    + '.lo-main{min-width:0;flex:1}.lo-top{display:flex;gap:8px;align-items:baseline;min-width:0}.lo-name{font-size:13px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lo-date{color:#666b85;font-size:10.5px;white-space:nowrap}'
-    + '.lo-pkg{color:#666b85;font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
-    + '.lo-price{font-size:12.5px;font-weight:800;color:var(--lo-blue);white-space:nowrap}'
-    + '.lo-status{border-radius:999px;padding:4px 8px;font-weight:800;font-size:10.5px;white-space:nowrap;background:#fff4d6;color:#9a6a00}'
+    + '.lo-main{min-width:0;flex:1}.lo-top{display:flex;gap:7px;align-items:baseline;min-width:0}.lo-name{font-size:12.5px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lo-date{color:#666b85;font-size:10px;white-space:nowrap}'
+    + '.lo-pkg{color:#666b85;font-size:11px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.lo-price{font-size:12px;font-weight:800;color:var(--lo-blue);white-space:nowrap}'
+    + '.lo-status{border-radius:999px;padding:3.5px 7px;font-weight:800;font-size:10px;white-space:nowrap;background:#fff4d6;color:#9a6a00}'
     + '.lo-status.completed{background:#dcf7e5;color:#14914d}.lo-status.cancelled,.lo-status.rejected{background:#ffe1e1;color:#c62828}'
     + '.lo-empty{background:#fff;border:1px solid #e1e8f5;border-radius:14px;padding:12px;text-align:center;color:#666b85;font-size:12.5px}'
-    + '@media(max-width:560px){.latest-orders{padding:10px;border-radius:18px}.lo-head h2{font-size:17px}.lo-row{gap:8px;padding:7px 8px}.lo-status{padding:4px 6px}.lo-top{gap:5px}.lo-date{font-size:9.5px}}'
-    + '@media(prefers-reduced-motion:reduce){.latest-orders,.latest-orders:before,.lo-live i,.lo-row{animation:none!important}.latest-orders{transform:none}}'
+    + '@media(max-width:560px){.latest-orders{padding:10px;border-radius:18px}.lo-head h2{font-size:16.5px}.lo-row{gap:7px;padding:6.5px 8px}.lo-av{width:32px;height:32px;flex-basis:32px}.lo-status{padding:3.5px 6px}.lo-top{gap:5px}.lo-date{font-size:9.5px}}'
+    + '@media(prefers-reduced-motion:reduce){.latest-orders,.latest-orders:before,.lo-live,.lo-live i,.lo-row{animation:none!important}.latest-orders{transform:none}}'
     + '</style>';
   const box = css
     + '<section class="latest-orders" aria-label="Latest 5 Orders">'
@@ -780,8 +869,6 @@ function applyLatestOrders(html) {
     + 'list.innerHTML=a.map(function(o,i){var st=String(o.status||"Pending");var av=o.avatar?\'<img src="\'+esc(o.avatar)+\'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">\':"";return \'<div class="lo-row" style="--i:\'+i+\'"><div class="lo-av">\'+esc(o.initial||"U")+av+\'</div><div class="lo-main"><div class="lo-top"><span class="lo-name">\'+esc(o.name)+\'</span><span class="lo-date">\'+esc(when(o))+\'</span></div><div class="lo-pkg">\'+esc(o.package)+\'</div></div><div class="lo-price">- \'+Number(o.price||0).toFixed(2)+\' ৳</div><div class="lo-status \'+esc(st.toLowerCase())+\'">\'+(st==="Completed"?"✓ ":"")+esc(st)+\'</div></div>\'}).join("");'
     + '}).catch(function(){list.innerHTML=\'<div class="lo-empty">Orders load করা যায়নি</div>\'}).then(function(){btn.classList.remove("spin")})}'
     + 'btn.addEventListener("click",load);load();setInterval(load,15000);})();</script>';
-  const marker = '<!--LATEST_ORDERS_AFTER_UID_CHECKER-->';
-  if (html.indexOf(marker) >= 0) return html.replace(marker, '\n  ' + box);
   const homeStart = html.indexOf('<main class="wrap" id="homeView">');
   const homeEnd = homeStart < 0 ? -1 : html.indexOf('</main>', homeStart);
   if (homeEnd < 0) return html;
@@ -820,6 +907,7 @@ function applySiteConfig(html) {
   html = applyTexts(html, inj);
   html = applyHeadings(html);
   html = applyLatestOrders(html);
+  html = applySeo(html);
   if (inj.length) html = html.replace('window.ACCOUNT_CONFIG = window.ACCOUNT_CONFIG || {};', function (m) { return m + '\n' + inj.join('\n'); });
   return html;
 }
@@ -1513,6 +1601,16 @@ function handle(req, res) {
       return res.end('404 Not Found');
     }
     return serveFile(path.join(UPLOAD_DIR, name), res, 'public, max-age=31536000, immutable');
+  }
+
+  if (pathname === '/robots.txt') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+    return res.end(req.method === 'HEAD' ? undefined : ROBOTS_TXT);
+  }
+
+  if (pathname === '/sitemap.xml') {
+    res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+    return res.end(req.method === 'HEAD' ? undefined : SITEMAP_XML);
   }
 
   if (pathname === '/' || pathname === '' || pathname === '/index.html' || pathname === '/FFX.html') {
