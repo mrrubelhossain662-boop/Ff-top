@@ -57,11 +57,13 @@
         {
           "id": "pk-6ff3c50fc8a0",
           "label": "1",
-          "name": "Ke",
+          "name": "1",
           "price": 10
         }
       ],
-      "rules": [],
+      "rules": [
+        "https://panelbajar.com/"
+      ],
       "enabled": true,
       "delivery": "code"
     }
