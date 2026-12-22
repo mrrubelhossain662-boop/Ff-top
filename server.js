@@ -132,7 +132,9 @@ function sanitizePackages(list) {
     }
     if (seenPk[pid]) pid = pid + '-' + (i + 1);
     seenPk[pid] = 1;
-    return { id: pid, label: label, name: name, price: Math.round(price * 100) / 100 };
+    const o = { id: pid, label: label, name: name, price: Math.round(price * 100) / 100 };
+    if (p && typeof p.stockBox === 'boolean') o.stockBox = p.stockBox;
+    return o;
   });
 }
 
@@ -151,16 +153,19 @@ function sanitizeSection(x) {
   if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(id)) throw new Error('সেকশন আইডি ঠিক নেই');
   const name = String(x.name || '').trim().slice(0, 80);
   if (!name) throw new Error('সেকশনের নাম দিন');
+  const pkgs = sanitizePackages(x.packages);
+  const hasToggle = pkgs.some(function (p) { return typeof p.stockBox === 'boolean'; });
+  const anyStock = hasToggle ? pkgs.some(function (p) { return p.stockBox; }) : x.delivery === 'code';
   const o = {
     id: id, name: name,
     title: String(x.title || '').trim().slice(0, 80) || name.toUpperCase(),
     pill: String(x.pill || '').trim().slice(0, 80) || '২ সেকেন্ডে টপআপ',
     image: (typeof x.image === 'string' && SAFE_FILE.test(x.image)) ? x.image : null,
-    packages: sanitizePackages(x.packages),
+    packages: pkgs,
     rules: Array.isArray(x.rules) ? x.rules.map(function (r) { return String(r == null ? '' : r).trim().slice(0, 300); }).filter(Boolean).slice(0, 20) : [],
     enabled: x.enabled !== false,
-    delivery: x.delivery === 'code' ? 'code' : 'manual',
-    uidRequired: x.uidRequired === undefined ? x.delivery !== 'code' : !!x.uidRequired
+    delivery: anyStock ? 'code' : 'manual',
+    uidRequired: x.uidRequired === undefined ? !anyStock : !!x.uidRequired
   };
   return o;
 }
@@ -370,6 +375,9 @@ function stockBox(secId, pkgId, create) {
   return usersDb.stock[secId][pkgId];
 }
 function stockCount(secId, pkgId) { return stockBox(secId, pkgId, false).length; }
+// Per-package stock box ON/OFF (new custom sections only; built-in/old sections have none).
+// Legacy sections without a toggle fall back to section delivery (Diamond Card code-stock = ON).
+function pkgStockOn(sec, pk) { return pk && typeof pk.stockBox === 'boolean' ? pk.stockBox : !!(sec && sec.delivery === 'code'); }
 function sanitizeCodes(v) {
   const lines = Array.isArray(v) ? v : String(v == null ? '' : v).split(/\r?\n/);
   const seen = {}, out = [];
@@ -813,8 +821,9 @@ function applyCustomSections(html, inj) {
   inj.push('window.__CUSTOM_SECTIONS = ' + JSON.stringify(secs.map(function (x) {
     return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: sectionImgSrc(x), delivery: x.delivery || 'manual', uidRequired: x.uidRequired === undefined ? x.delivery !== 'code' : !!x.uidRequired,
       packages: x.packages.map(function (pk) {
-        return { id: pk.id, label: pk.label, name: pk.name, price: pk.price,
-          stock: x.delivery === 'code' ? stockCount(x.id, pk.id) : null };
+        const on = pkgStockOn(x, pk);
+        return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stockBox: on,
+          stock: on ? stockCount(x.id, pk.id) : null };
       }), rules: x.rules };
   })).replace(/</g, '\\u003c') + ';');
   return html;
@@ -1205,7 +1214,7 @@ function currentView() {
         delivery: x.delivery || 'manual', uidRequired: x.uidRequired === undefined ? x.delivery !== 'code' : !!x.uidRequired, rules: x.rules, enabled: x.enabled,
         packages: x.packages.map(function (pk) {
           const codes = stockBox(x.id, pk.id, false).slice();
-          return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stock: codes.length, stockCodes: codes };
+          return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stockBox: pkgStockOn(x, pk), stock: codes.length, stockCodes: codes };
         }) };
     }),
     headings: effectiveHeadings(),
@@ -1338,7 +1347,7 @@ async function handleApi(req, res, pathname) {
         if (!sec || !spk) return sendJson(res, 400, { error: 'প্যাকেজ পাওয়া যায়নি, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
         name = spk.name; price = Number(spk.price);
       }
-      const isCode = !!(sec && sec.delivery === 'code');
+      const isCode = !!(sec && spk && pkgStockOn(sec, spk));
       const uidRequired = sec ? (sec.uidRequired === undefined ? !isCode : !!sec.uidRequired) : true;
       if (uidRequired && playerId.length < 6) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
       if (!spk) {

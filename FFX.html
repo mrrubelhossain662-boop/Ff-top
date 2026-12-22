@@ -3557,8 +3557,8 @@ setInterval(fetchFreshAccountConfig, 15000);
     document.getElementById('csPill').textContent=x.pill||'';
     var g=document.getElementById('csPkGrid');
     g.innerHTML=x.packages.map(function(p){
-      var out=(x.delivery==='code'&&!(p.stock>0));
-      return '<button type="button" class="pk" data-id="'+esc(p.id||'')+'" data-name="'+esc(p.name)+'" data-price="'+esc(p.price)+'" data-stock="'+(p.stock==null?'':p.stock)+'"'+(out?' disabled style="opacity:.45"':'')+'><span>'+esc(p.label)+(x.delivery==='code'?'<br><small>'+(out?'Stock শেষ':'Stock: '+p.stock)+'</small>':'')+'</span><b>BDT '+esc(p.price)+'</b></button>'}).join('');
+      var out=(!!p.stockBox&&!(p.stock>0));
+      return '<button type="button" class="pk" data-id="'+esc(p.id||'')+'" data-name="'+esc(p.name)+'" data-price="'+esc(p.price)+'" data-stock="'+(p.stock==null?'':p.stock)+'"'+(out?' disabled style="opacity:.45"':'')+'><span>'+esc(p.label)+(p.stockBox?'<br><small>'+(out?'Stock শেষ':'Stock: '+p.stock)+'</small>':'')+'</span><b>BDT '+esc(p.price)+'</b></button>'}).join('');
     g.querySelectorAll('.pk').forEach(function(b){b.onclick=function(){
       g.querySelectorAll('.pk').forEach(function(y){y.classList.remove('on')});
       b.classList.add('on');sel.name=b.dataset.name;sel.price=+b.dataset.price;sel.packageId=b.dataset.id;sel.stock=b.dataset.stock===''?null:+b.dataset.stock;upd();
@@ -3602,7 +3602,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     e.preventDefault();
     var uid=uidInp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
-    if(cur&&cur.delivery==='code'&&!(sel.stock>0)){toast('এই প্যাকেজের stock শেষ');return;}
+    if(sel.stock!==null&&!(sel.stock>0)){toast('এই প্যাকেজের stock শেষ');return;}
     var needUid=!(cur&&(cur.uidRequired===false||(cur.uidRequired===undefined&&cur.delivery==='code')));
     if(needUid&&uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');uidInp.focus();return;}
     if(typeof window.submitOrder==='function')window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:needUid?uid:'',sectionId:cur?cur.id:'',packageId:sel.packageId},toast);
