@@ -121,14 +121,33 @@ function sanitizeVideoLinks(list, i) {
     const url = String((v && v.url) || v || '').trim().slice(0, 500);
     if (!url) return;
     let u;
-    try { u = new URL(url); } catch (e) { throw new Error('প্যাকেজ ' + (i + 1) + ': শুধু সঠিক YouTube link দেওয়া যাবে'); }
+    try { u = new URL(url); } catch (e) { throw new Error('শুধু সঠিক YouTube link দেওয়া যাবে'); }
     const host = u.hostname.toLowerCase();
     if (u.protocol !== 'https:' || !(host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com'))) {
-      throw new Error('প্যাকেজ ' + (i + 1) + ': শুধু YouTube link দেওয়া যাবে (youtube.com / youtu.be)');
+      throw new Error('শুধু YouTube link দেওয়া যাবে (youtube.com / youtu.be)');
     }
     out.push({ title: String((v && v.title) || '').trim().slice(0, 80), url: u.href });
   });
   return out;
+}
+function validVideoLinks(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(function (v) {
+    try { const u = new URL(String((v && v.url) || '')); const h = u.hostname.toLowerCase();
+      return u.protocol === 'https:' && (h === 'youtu.be' || h === 'youtube.com' || h.endsWith('.youtube.com')); }
+    catch (e) { return false; }
+  }).slice(0, 4).map(function (v) { return { title: String(v.title || '').slice(0, 80), url: String(v.url) }; });
+}
+function sectionVideo(x) {
+  // Section-level config; fall back to first enabled legacy per-package
+  // config so an existing setup is not lost after the move outside.
+  if (x && (typeof x.videoOn === 'boolean' || Array.isArray(x.videoLinks))) {
+    return { videoOn: !!x.videoOn, videoBtnTitle: String(x.videoBtnTitle || '').slice(0, 60), videoLinks: validVideoLinks(x.videoLinks) };
+  }
+  const pk = ((x && x.packages) || []).filter(function (p) { return p && p.videoOn && validVideoLinks(p.videoLinks).length; })[0]
+    || ((x && x.packages) || []).filter(function (p) { return p && (p.videoOn || validVideoLinks(p.videoLinks).length); })[0];
+  if (!pk) return { videoOn: false, videoBtnTitle: '', videoLinks: [] };
+  return { videoOn: !!pk.videoOn, videoBtnTitle: String(pk.videoBtnTitle || '').slice(0, 60), videoLinks: validVideoLinks(pk.videoLinks) };
 }
 function sanitizePackages(list) {
   if (!Array.isArray(list)) throw new Error('প্যাকেজ লিস্ট ঠিক নেই');
@@ -150,11 +169,6 @@ function sanitizePackages(list) {
     seenPk[pid] = 1;
     const o = { id: pid, label: label, name: name, price: Math.round(price * 100) / 100 };
     if (p && typeof p.stockBox === 'boolean') o.stockBox = p.stockBox;
-    if (p && typeof p.videoOn === 'boolean') o.videoOn = p.videoOn;
-    const vbt = String((p && p.videoBtnTitle) || '').trim().slice(0, 60);
-    if (vbt) o.videoBtnTitle = vbt;
-    const vids = sanitizeVideoLinks(p && p.videoLinks, i);
-    if (vids.length) o.videoLinks = vids;
     return o;
   });
 }
@@ -188,6 +202,13 @@ function sanitizeSection(x) {
     delivery: anyStock ? 'code' : 'manual',
     uidRequired: x.uidRequired === undefined ? !anyStock : !!x.uidRequired
   };
+  const legacy = sectionVideo(x);
+  const hasSectionVideo = typeof x.videoOn === 'boolean' || Array.isArray(x.videoLinks);
+  o.videoOn = hasSectionVideo ? !!x.videoOn : legacy.videoOn;
+  const vbt = String((hasSectionVideo ? x.videoBtnTitle : legacy.videoBtnTitle) || '').trim().slice(0, 60);
+  if (vbt) o.videoBtnTitle = vbt;
+  const vids = sanitizeVideoLinks(hasSectionVideo ? x.videoLinks : legacy.videoLinks);
+  if (vids.length) o.videoLinks = vids;
   return o;
 }
 function sanitizeSections(list) {
@@ -840,11 +861,12 @@ function applyCustomSections(html, inj) {
   const secs = sectionList().filter(function (x) { return x.enabled; });
   if (!secs.length) return html;
   inj.push('window.__CUSTOM_SECTIONS = ' + JSON.stringify(secs.map(function (x) {
+    const vid = sectionVideo(x);
     return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: sectionImgSrc(x), delivery: x.delivery || 'manual', uidRequired: x.uidRequired === undefined ? x.delivery !== 'code' : !!x.uidRequired,
+      videoOn: vid.videoOn, videoBtnTitle: vid.videoBtnTitle, videoLinks: vid.videoLinks,
       packages: x.packages.map(function (pk) {
         const on = pkgStockOn(x, pk);
         return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stockBox: on,
-          videoOn: !!pk.videoOn, videoBtnTitle: pk.videoBtnTitle || '', videoLinks: Array.isArray(pk.videoLinks) ? pk.videoLinks : [],
           stock: on ? stockCount(x.id, pk.id) : null };
       }), rules: x.rules };
   })).replace(/</g, '\\u003c') + ';');
@@ -869,7 +891,10 @@ function applyHeadings(html) {
     if (r.indexOf('prod:') === 0) return builtin[r.slice(5)] || '';
     const x = secs[r.slice(4)];
     if (!x) return '';
-    return '    <a class="card" href="#sec-' + x.id + '" data-open="sec-' + x.id + '"><div class="thumb ph"><img src="' + esc(sectionImgSrc(x)) + '" alt="' + esc(x.name) + '" loading="lazy" decoding="async"></div><p>' + esc(x.name) + '</p></a>';
+    const vid = sectionVideo(x);
+    const card = '<a class="card" href="#sec-' + x.id + '" data-open="sec-' + x.id + '"><div class="thumb ph"><img src="' + esc(sectionImgSrc(x)) + '" alt="' + esc(x.name) + '" loading="lazy" decoding="async"></div><p>' + esc(x.name) + '</p></a>';
+    if (!(vid.videoOn && vid.videoLinks.length)) return '    ' + card;
+    return '    <div class="card-wrap">' + card + '<button type="button" class="sec-video" data-sec-video="' + esc(x.id) + '">▶ ' + esc(vid.videoBtnTitle || 'টপ আপ ভিডিও সেটআপ') + '</button></div>';
   };
   const groupHtml = function (title, cards) {
     return '  <div class="sec"><h2><em>' + esc(title) + '</em></h2></div>\n  <div class="grid">\n' + cards.join('\n') + '\n  </div>';
@@ -1232,11 +1257,13 @@ function currentView() {
     quick: config.quick || DEFAULT_QUICK,
     quickCustom: !!config.quick,
     customSections: sectionList().map(function (x) {
+      const vid = sectionVideo(x);
       return { id: x.id, name: x.name, title: x.title, pill: x.pill, image: x.image ? '/uploads/' + x.image : null,
         delivery: x.delivery || 'manual', uidRequired: x.uidRequired === undefined ? x.delivery !== 'code' : !!x.uidRequired, rules: x.rules, enabled: x.enabled,
+        videoOn: vid.videoOn, videoBtnTitle: vid.videoBtnTitle, videoLinks: vid.videoLinks,
         packages: x.packages.map(function (pk) {
           const codes = stockBox(x.id, pk.id, false).slice();
-          return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stockBox: pkgStockOn(x, pk), stock: codes.length, stockCodes: codes, videoOn: !!pk.videoOn, videoBtnTitle: pk.videoBtnTitle || '', videoLinks: Array.isArray(pk.videoLinks) ? pk.videoLinks : [] };
+          return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stockBox: pkgStockOn(x, pk), stock: codes.length, stockCodes: codes };
         }) };
     }),
     headings: effectiveHeadings(),

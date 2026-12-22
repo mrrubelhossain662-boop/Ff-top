@@ -1016,7 +1016,9 @@ function editSection(id,presetHeading){
 }
 function drawSectionForm(b,cur,presetHeading){
   var ic=function(n){return icon(n,'width:16px;height:16px')};
-  var pk=cur?cur.packages.map(function(x){return {id:x.id,label:x.label,name:x.name,price:x.price,stockBox:(typeof x.stockBox==='boolean'?x.stockBox:cur.delivery==='code'),stockCodes:(x.stockCodes||[]).join('\n'),videoOn:!!x.videoOn,videoBtnTitle:x.videoBtnTitle||'',videoLinks:Array.isArray(x.videoLinks)?x.videoLinks:[]}}):[{label:'',name:'',price:'',stockBox:true,stockCodes:'',videoOn:false,videoBtnTitle:'',videoLinks:[]}];
+  var pk=cur?cur.packages.map(function(x){return {id:x.id,label:x.label,name:x.name,price:x.price,stockBox:(typeof x.stockBox==='boolean'?x.stockBox:cur.delivery==='code'),stockCodes:(x.stockCodes||[]).join('\n')}}):[{label:'',name:'',price:'',stockBox:true,stockCodes:''}];
+  var legacyPk=cur?(cur.packages||[]).filter(function(x){return x.videoOn&&(x.videoLinks||[]).length})[0]:null;
+  var vid=cur?{videoOn:(typeof cur.videoOn==='boolean'?cur.videoOn:!!legacyPk),videoBtnTitle:cur.videoBtnTitle||(legacyPk?legacyPk.videoBtnTitle||'':''),videoLinks:Array.isArray(cur.videoLinks)&&cur.videoLinks.length?cur.videoLinks:(legacyPk?legacyPk.videoLinks:[])}:{videoOn:false,videoBtnTitle:'',videoLinks:[]};
   var pendingImg=null,removeImg=false;
   b.innerHTML='';
   /* picture */
@@ -1063,10 +1065,11 @@ function drawSectionForm(b,cur,presetHeading){
     pk[i].label=$('[data-f=label]',r).value;pk[i].name=$('[data-f=name]',r).value;pk[i].price=$('[data-f=price]',r).value;
     var tg=$('[data-f=stockBox]',r);if(tg)pk[i].stockBox=tg.value==='1';
     var sb=$('[data-f=stock]',r);if(sb)pk[i].stockCodes=sb.value;
-    var vg=$('[data-f=videoOn]',r);if(vg)pk[i].videoOn=vg.value==='1';
-    var vt=$('[data-f=videoBtnTitle]',r);if(vt)pk[i].videoBtnTitle=vt.value;
-    var vls=[];r.querySelectorAll('[data-vurl]').forEach(function(inp,j){var t=r.querySelector('[data-vtitle="'+j+'"]');vls.push({title:t?t.value:'',url:inp.value})});
-    if(vls.length)pk[i].videoLinks=vls})};
+    })};
+  var syncVid=function(){var g=$('#csVideoOn',b);if(g)vid.videoOn=g.value==='1';
+    var bt=$('#csVideoBtnTitle',b);if(bt)vid.videoBtnTitle=bt.value;
+    var vls=[];b.querySelectorAll('[data-vurl]').forEach(function(inp,j){var tt=b.querySelector('[data-vtitle="'+j+'"]');vls.push({title:tt?tt.value:'',url:inp.value})});
+    if(vls.length)vid.videoLinks=vls};
   var drawPk=function(){
     pbody.innerHTML='<div id="csPkRows"></div><button type="button" class="btn ghost block" id="csPkAdd">'+ic('plus')+'Add package</button>';
     var rows=$('#csPkRows',pbody);
@@ -1081,14 +1084,9 @@ function drawSectionForm(b,cur,presetHeading){
         '<div><label class="lb">Order name <span class="opt">(optional)</span></label><input class="inp" data-f="name" placeholder="Same as name" maxlength="100"></div></div>'+
         '<label class="lb">💎 Stock box (code delivery)</label><select class="inp" data-f="stockBox"><option value="1">ON — code stock থেকে auto delivery</option><option value="0">OFF — manual delivery, stock box নেই</option></select>'+
         (x.stockBox?'<div style="margin-top:12px;padding:12px;border:2px solid #2563eb;border-radius:12px;background:#eff6ff"><label class="lb" style="font-size:15px">💎 Diamond Card code stock box <b data-stock-count></b></label><p style="margin:4px 0 8px;font-size:12px;opacity:.85">এক লাইনে একটি code বসান (সর্বোচ্চ ৫০০০টি)। শুধু এই package-এর জন্য। নিচের Save section বাটনে চাপ দিলে code save হবে।</p><textarea class="ta" data-f="stock" placeholder="CODE-1111\nCODE-2222" style="min-height:110px;background:#fff"></textarea></div>':'')+
-        '<label class="lb" style="margin-top:12px">▶ টপ আপ ভিডিও সেটআপ</label><select class="inp" data-f="videoOn"><option value="1">ON — package-এর নিচে video button দেখাবে</option><option value="0">OFF — video button নেই</option></select>'+
-        (x.videoOn?'<div style="margin-top:12px;padding:12px;border:2px solid #dc2626;border-radius:12px;background:#fef2f2"><label class="lb" style="font-size:15px">▶ YouTube video links (সর্বোচ্চ ৪টি)</label><p style="margin:4px 0 8px;font-size:12px;opacity:.85">শুধু youtube.com / youtu.be link দেওয়া যাবে। ফাঁকা link দেখাবে না।</p><label class="lb">Button name</label><input class="inp" data-f="videoBtnTitle" placeholder="টপ আপ ভিডিও সেটআপ" maxlength="60" style="margin-bottom:10px">'+
-          [0,1,2,3].map(function(j){return '<input class="inp" data-vtitle="'+j+'" placeholder="Video '+(j+1)+' title (optional)" maxlength="80" style="margin-bottom:6px"><input class="inp" data-vurl="'+j+'" placeholder="https://www.youtube.com/watch?v=..." style="margin-bottom:10px">'}).join('')+'</div>':'');
+        '';
       $('[data-f=label]',r).value=x.label;$('[data-f=price]',r).value=x.price;$('[data-f=name]',r).value=(x.name&&x.name!==x.label)?x.name:'';
       var stg=$('[data-f=stockBox]',r);stg.value=x.stockBox?'1':'0';stg.onchange=function(){sync();drawPk()};
-      var vtg=$('[data-f=videoOn]',r);vtg.value=x.videoOn?'1':'0';vtg.onchange=function(){sync();drawPk()};
-      var vbt=$('[data-f=videoBtnTitle]',r);if(vbt)vbt.value=x.videoBtnTitle||'';
-      (x.videoLinks||[]).slice(0,4).forEach(function(v,j){var ti=r.querySelector('[data-vtitle="'+j+'"]'),ui=r.querySelector('[data-vurl="'+j+'"]');if(ti)ti.value=v.title||'';if(ui)ui.value=v.url||''});
       var sbx=$('[data-f=stock]',r);
       if(sbx){sbx.value=x.stockCodes||'';var cnt=$('[data-stock-count]',r);
         var updC=function(){var n=sbx.value.split('\n').map(function(v){return v.trim()}).filter(Boolean).length;cnt.textContent='— Stock: '+n};
@@ -1100,14 +1098,28 @@ function drawSectionForm(b,cur,presetHeading){
     });
     $('#csPkAdd',pbody).onclick=function(){
       sync();if(pk.length>=40){toast('Maximum 40 packages','bad');return}
-      pk.push({label:'',name:'',price:'',stockBox:true,stockCodes:'',videoOn:false,videoBtnTitle:'',videoLinks:[]});drawPk();
+      pk.push({label:'',name:'',price:'',stockBox:true,stockCodes:''});drawPk();
       var L=pbody.querySelectorAll('.pk-row [data-f=label]');L[L.length-1].focus();
     };
   };
   drawPk();
 
+  /* section video button (homepage, under the section card) */
+  var vb=sc(4,'edit','▶ টপ আপ ভিডিও সেটআপ','Homepage-এ section card-এর নিচে button দেখাবে');
+  b.appendChild(vb);
+  var drawVid=function(){
+    $('.sc-b',vb).innerHTML='<label class="lb">Video button</label><select class="inp" id="csVideoOn"><option value="1">ON — card-এর নিচে video button দেখাবে</option><option value="0">OFF — video button নেই</option></select>'+
+      (vid.videoOn?'<div style="margin-top:12px;padding:12px;border:2px solid #dc2626;border-radius:12px;background:#fef2f2"><label class="lb" style="font-size:15px">▶ YouTube video links (সর্বোচ্চ ৪টি)</label><p style="margin:4px 0 8px;font-size:12px;opacity:.85">শুধু youtube.com / youtu.be link দেওয়া যাবে। ফাঁকা link দেখাবে না।</p><label class="lb">Button name</label><input class="inp" id="csVideoBtnTitle" placeholder="টপ আপ ভিডিও সেটআপ" maxlength="60" style="margin-bottom:10px">'+
+        [0,1,2,3].map(function(j){return '<input class="inp" data-vtitle="'+j+'" placeholder="Video '+(j+1)+' title (optional)" maxlength="80" style="margin-bottom:6px"><input class="inp" data-vurl="'+j+'" placeholder="https://www.youtube.com/watch?v=..." style="margin-bottom:10px">'}).join('')+'</div>':'');
+    $('#csVideoOn',vb).value=vid.videoOn?'1':'0';
+    $('#csVideoOn',vb).onchange=function(){syncVid();drawVid()};
+    var bt=$('#csVideoBtnTitle',vb);if(bt)bt.value=vid.videoBtnTitle||'';
+    (vid.videoLinks||[]).slice(0,4).forEach(function(v,j){var ti=vb.querySelector('[data-vtitle="'+j+'"]'),ui=vb.querySelector('[data-vurl="'+j+'"]');if(ti)ti.value=v.title||'';if(ui)ui.value=v.url||''});
+  };
+  drawVid();
+
   /* rules */
-  var rb=sc(4,'okc','Rules','Shown on this section page (one rule per line)');
+  var rb=sc(5,'okc','Rules','Shown on this section page (one rule per line)');
   $('.sc-b',rb).innerHTML='<textarea class="ta" id="csRules" maxlength="6000" placeholder="সঠিক প্লেয়ার আইডি দিয়ে অর্ডার করুন।"></textarea>';
   b.appendChild(rb);
   $('#csRules',rb).value=cur?(cur.rules||[]).join('\n'):'';
@@ -1117,20 +1129,21 @@ function drawSectionForm(b,cur,presetHeading){
     (cur?'<button type="button" class="btn danger" id="csDel">'+ic('trash')+'Delete</button>':'');
   b.appendChild(act);
   $('#csSave',act).onclick=async function(){
-    sync();
+    sync();syncVid();
     var name=$('#csName',d).value.trim();
     if(!name){toast('Section name is empty','bad');$('#csName',d).focus();return}
     for(var i=0;i<pk.length;i++){
       if(!pk[i].label.trim()){toast('Package '+(i+1)+': name is empty','bad');return}
       if(String(pk[i].price).trim()===''||!isFinite(Number(pk[i].price))||Number(pk[i].price)<0){toast('Package '+(i+1)+': enter a valid price','bad');return}
       if(pk[i].stockBox&&String(pk[i].stockCodes||'').split('\n').filter(function(v){return v.trim()}).length>5000){toast('Package '+(i+1)+': সর্বোচ্চ ৫০০০টি code রাখা যাবে','bad');return}
-      for(var vj=0;vj<(pk[i].videoLinks||[]).length;vj++){var vu=String((pk[i].videoLinks[vj]||{}).url||'').trim();if(!vu)continue;var okY=false;try{var uu=new URL(vu);var hh=uu.hostname.toLowerCase();okY=uu.protocol==='https:'&&(hh==='youtu.be'||hh==='youtube.com'||hh.slice(-12)==='.youtube.com')}catch(e){}if(!okY){toast('Package '+(i+1)+': শুধু YouTube link দেওয়া যাবে','bad');return}}
     }
+    for(var vj=0;vj<(vid.videoLinks||[]).length;vj++){var vu=String((vid.videoLinks[vj]||{}).url||'').trim();if(!vu)continue;var okY=false;try{var uu=new URL(vu);var hh=uu.hostname.toLowerCase();okY=uu.protocol==='https:'&&(hh==='youtu.be'||hh==='youtube.com'||hh.slice(-12)==='.youtube.com')}catch(e){}if(!okY){toast('শুধু YouTube link দেওয়া যাবে','bad');return}}
     var body={
       action:cur?'update':'add',id:cur?cur.id:undefined,name:name,
       title:$('#csTitle',d).value.trim(),pill:$('#csPill',d).value.trim(),
       enabled:$('#csEnabled',d).value==='1',delivery:pk.some(function(x){return x.stockBox})?'code':'manual',uidRequired:$('#csUid',d).value==='1',headingId:$('#csHeading',d).value,
-      packages:pk.map(function(x){return {id:x.id,label:x.label.trim(),name:String(x.name||'').trim(),price:Number(x.price),stockBox:!!x.stockBox,stockCodes:String(x.stockCodes||''),videoOn:!!x.videoOn,videoBtnTitle:String(x.videoBtnTitle||'').trim(),videoLinks:(x.videoLinks||[]).slice(0,4).map(function(v){return {title:String(v.title||'').trim(),url:String(v.url||'').trim()}}).filter(function(v){return v.url})}}),
+      videoOn:!!vid.videoOn,videoBtnTitle:String(vid.videoBtnTitle||'').trim(),videoLinks:(vid.videoLinks||[]).slice(0,4).map(function(v){return {title:String(v.title||'').trim(),url:String(v.url||'').trim()}}).filter(function(v){return v.url}),
+      packages:pk.map(function(x){return {id:x.id,label:x.label.trim(),name:String(x.name||'').trim(),price:Number(x.price),stockBox:!!x.stockBox,stockCodes:String(x.stockCodes||'')}}),
       rules:$('#csRules',rb).value.split('\n').map(function(x){return x.trim()}).filter(Boolean)
     };
     if(pendingImg)body.imageDataUrl=pendingImg;

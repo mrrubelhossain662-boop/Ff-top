@@ -711,8 +711,9 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .cd-copy:active{transform:scale(.96)}
 .pk-wrap{display:flex;flex-direction:column;gap:8px}
 .pk-wrap .pk{flex:1;width:100%}
-.pk-video{border:0;border-radius:12px;padding:9px 10px;background:linear-gradient(135deg,#dc2626,#f97316);color:#fff;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px -10px rgba(220,38,38,.9)}
-.pk-video:active{transform:scale(.97)}
+.card-wrap{display:flex;flex-direction:column;gap:8px}
+.sec-video{border:0;border-radius:12px;padding:9px 8px;background:linear-gradient(135deg,#dc2626,#f97316);color:#fff;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px -10px rgba(220,38,38,.9);width:100%}
+.sec-video:active{transform:scale(.97)}
 .vpop{position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.55)}
 .vpop.show{display:flex}
 .vpop-card{width:100%;max-width:420px;border-radius:24px;background:#fff;padding:20px;box-shadow:0 24px 60px -20px rgba(0,0,0,.5);animation:ucUp .25s ease}
@@ -3588,21 +3589,9 @@ setInterval(fetchFreshAccountConfig, 15000);
     document.getElementById('csTitle').textContent=x.title||x.name;
     document.getElementById('csPill').textContent=x.pill||'';
     var g=document.getElementById('csPkGrid');
-    function ytOk(u){try{var a=new URL(u);var h=a.hostname.toLowerCase();return a.protocol==='https:'&&(h==='youtu.be'||h==='youtube.com'||h.slice(-12)==='.youtube.com')}catch(e){return false}}
-    g.innerHTML=x.packages.map(function(p,pi){
+    g.innerHTML=x.packages.map(function(p){
       var out=(!!p.stockBox&&!(p.stock>0));
-      var vids=(p.videoOn&&Array.isArray(p.videoLinks))?p.videoLinks.filter(function(v){return v&&ytOk(v.url)}).slice(0,4):[];
-      return '<div class="pk-wrap"><button type="button" class="pk" data-id="'+esc(p.id||'')+'" data-name="'+esc(p.name)+'" data-price="'+esc(p.price)+'" data-stock="'+(p.stock==null?'':p.stock)+'"'+(out?' disabled style="opacity:.45"':'')+'><span>'+esc(p.label)+(p.stockBox?'<br><small>'+(out?'Stock শেষ':'Stock: '+p.stock)+'</small>':'')+'</span><b>BDT '+esc(p.price)+'</b></button>'
-        +(vids.length?'<button type="button" class="pk-video" data-vp="'+pi+'">▶ '+esc(p.videoBtnTitle||'টপ আপ ভিডিও সেটআপ')+'</button>':'')+'</div>'}).join('');
-    g.querySelectorAll('.pk-video').forEach(function(b){b.onclick=function(){
-      var p=x.packages[+b.dataset.vp];if(!p)return;
-      var vids=(Array.isArray(p.videoLinks)?p.videoLinks:[]).filter(function(v){return v&&ytOk(v.url)}).slice(0,4);
-      if(!vids.length){toast('Video link এখনো বসানো হয়নি');return}
-      document.getElementById('vpopTitle').textContent=p.videoBtnTitle||'টপ আপ ভিডিও সেটআপ';
-      document.getElementById('vpopList').innerHTML=vids.map(function(v,i){
-        return '<a class="vpop-btn" href="'+esc(v.url)+'" target="_blank" rel="noopener noreferrer"><span>▶</span><span>'+esc(v.title||('Video '+(i+1)))+'</span></a>'}).join('');
-      var pop=document.getElementById('vpop');pop.classList.add('show');pop.setAttribute('aria-hidden','false');
-    }});
+      return '<div class="pk-wrap"><button type="button" class="pk" data-id="'+esc(p.id||'')+'" data-name="'+esc(p.name)+'" data-price="'+esc(p.price)+'" data-stock="'+(p.stock==null?'':p.stock)+'"'+(out?' disabled style="opacity:.45"':'')+'><span>'+esc(p.label)+(p.stockBox?'<br><small>'+(out?'Stock শেষ':'Stock: '+p.stock)+'</small>':'')+'</span><b>BDT '+esc(p.price)+'</b></button></div>'}).join('');
     g.querySelectorAll('.pk').forEach(function(b){b.onclick=function(){
       g.querySelectorAll('.pk').forEach(function(y){y.classList.remove('on')});
       b.classList.add('on');sel.name=b.dataset.name;sel.price=+b.dataset.price;sel.packageId=b.dataset.id;sel.stock=b.dataset.stock===''?null:+b.dataset.stock;upd();
@@ -3628,6 +3617,19 @@ setInterval(fetchFreshAccountConfig, 15000);
   }
   document.querySelectorAll('[data-open^="sec-"]').forEach(function(a){
     a.addEventListener('click',function(e){e.preventDefault();location.hash=a.getAttribute('data-open');});
+  });
+  function ytOk(u){try{var a=new URL(u);var h=a.hostname.toLowerCase();return a.protocol==='https:'&&(h==='youtu.be'||h==='youtube.com'||h.slice(-12)==='.youtube.com')}catch(e){return false}}
+  document.querySelectorAll('[data-sec-video]').forEach(function(b){
+    b.addEventListener('click',function(e){
+      e.preventDefault();e.stopPropagation();
+      var x=secs.filter(function(s){return s.id===b.getAttribute('data-sec-video')})[0];if(!x)return;
+      var vids=(x.videoOn&&Array.isArray(x.videoLinks))?x.videoLinks.filter(function(v){return v&&ytOk(v.url)}).slice(0,4):[];
+      if(!vids.length){toast('Video link এখনো বসানো হয়নি');return}
+      document.getElementById('vpopTitle').textContent=x.videoBtnTitle||'টপ আপ ভিডিও সেটআপ';
+      document.getElementById('vpopList').innerHTML=vids.map(function(v,i){
+        return '<a class="vpop-btn" href="'+esc(v.url)+'" target="_blank" rel="noopener noreferrer"><span>▶</span><span>'+esc(v.title||('Video '+(i+1)))+'</span></a>'}).join('');
+      var pop=document.getElementById('vpop');pop.classList.add('show');pop.setAttribute('aria-hidden','false');
+    });
   });
   document.getElementById('csBack').onclick=function(){if(history.length>1){history.back();}else{location.hash='';}};
   (function(){var pop=document.getElementById('vpop');function close(){pop.classList.remove('show');pop.setAttribute('aria-hidden','true')}
