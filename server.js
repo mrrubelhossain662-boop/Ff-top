@@ -1787,6 +1787,42 @@ async function handleApi(req, res, pathname) {
   }
 }
 
+
+const POLICY_CSS = 'body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#06122e;color:#eaf2ff;line-height:1.7}main{max-width:860px;margin:0 auto;padding:28px 20px 60px}h1{color:#38bdf8;font-size:30px}h2{color:#7dd3fc;margin-top:28px}a{color:#38bdf8}.card{background:#0b1d45;border:1px solid #1d4ed8;border-radius:16px;padding:20px}small{color:#a8c3e8}';
+function policyPage(title, body) {
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + ' | BD RUBEL TOP UP</title><meta name="description" content="' + title + ' for BD RUBEL TOP UP (bdrubeltopup.cyou)"><style>' + POLICY_CSS + '</style></head><body><main><p><a href="/">← BD RUBEL TOP UP</a></p>' + body + '</main></body></html>';
+}
+const PRIVACY_POLICY_HTML = policyPage('Privacy Policy', `
+<h1>Privacy Policy</h1><p><small>Last updated: 22 December 2026 · BD RUBEL TOP UP · bdrubeltopup.cyou</small></p>
+<div class="card"><strong>বাংলা সারসংক্ষেপ:</strong> আমরা শুধু অ্যাকাউন্ট, ওয়ালেট ও অর্ডার চালানোর জন্য দরকারি তথ্য রাখি। আমরা কখনো আপনার bKash/Nagad PIN বা OTP চাই না বা সংগ্রহ করি না। আপনার তথ্য বিক্রি করা হয় না। অ্যাকাউন্ট ও তথ্য মুছতে Telegram সাপোর্টে মেসেজ করুন: <a href="https://t.me/bdrubeltopup">t.me/bdrubeltopup</a></div>
+<h2>1. Information we collect</h2><ul>
+<li><strong>Google sign-in:</strong> when you sign in with Google we receive your name, email address and profile picture from Google to create and identify your account. We do not receive your Google password.</li>
+<li><strong>Account and wallet:</strong> your account ID, support PIN, wallet balance, transaction history and order history.</li>
+<li><strong>Orders:</strong> the package you buy, price, order status, and the Free Fire Player UID you enter for delivery (where a package needs one). Diamond Card codes delivered to you are stored with your order.</li>
+<li><strong>Payments:</strong> payments are made through bKash / Nagad via our payment provider RupantorPay. We receive payment status, amount and transaction reference. <strong>We never ask for, see or store your bKash/Nagad PIN or OTP.</strong> Never share your PIN or OTP with anyone claiming to be us.</li>
+<li><strong>Cookies/session:</strong> a secure session cookie keeps you signed in. We do not use advertising trackers.</li>
+<li><strong>Support messages:</strong> information you send us on Telegram support.</li></ul>
+<h2>2. How we use information</h2><p>To create your account, credit your wallet, deliver top-ups and Diamond Cards, prevent fraud and duplicate payments, show your order history, provide support, and keep the service secure. The homepage may show recent orders with buyer name, profile picture, package, price and time; email, Player UID and codes are never shown publicly.</p>
+<h2>3. Sharing</h2><p>We do not sell personal information. Data is shared only with service providers needed to run the service: Google (sign-in), RupantorPay and bKash/Nagad (payments), Render (hosting), and GitHub (encrypted backup storage). Each provider processes data under its own privacy policy.</p>
+<h2>4. Security and retention</h2><p>Passwords/secrets are never stored in plain text; account data is stored server-side with encrypted backup sync. We keep account and order records while your account is active and as needed for fraud prevention and legal/accounting purposes.</p>
+<h2>5. Your rights and account deletion</h2><p>You may request access, correction or deletion of your account and personal data. See <a href="/account-deletion">Account Deletion</a> or message Telegram support: <a href="https://t.me/bdrubeltopup">https://t.me/bdrubeltopup</a>. After verification we delete your account, wallet record and personal data, except records we must keep for fraud/legal reasons. Remaining wallet balance should be used before deletion; deletion is permanent.</p>
+<h2>6. Children</h2><p>This service involves payments and is intended for users aged 18 or older, or younger users only with a parent/guardian's permission and supervision. We do not knowingly collect data from children without such permission.</p>
+<h2>7. Changes and contact</h2><p>We may update this policy; the updated date above will change. Questions: Telegram <a href="https://t.me/bdrubeltopup">t.me/bdrubeltopup</a>. BD RUBEL TOP UP is an independent top-up service and is not affiliated with Garena or Free Fire.</p>`);
+const TERMS_HTML = policyPage('Terms of Service', `
+<h1>Terms of Service</h1><p><small>Last updated: 22 December 2026 · BD RUBEL TOP UP</small></p>
+<h2>Service</h2><p>BD RUBEL TOP UP sells game top-up packages and Diamond Cards for delivery to the Player UID or account you provide. We are an independent service, not affiliated with Garena/Free Fire.</p>
+<h2>Your responsibilities</h2><ul><li>Enter the correct Player UID. Delivery to a wrong UID you provided cannot be reversed.</li><li>Keep your Google account secure. Never share any PIN or OTP — we never ask for them.</li><li>Users under 18 need parent/guardian permission.</li></ul>
+<h2>Payments and wallet</h2><p>Prices are in BDT. Wallet balance can be used for purchases on this site and is not withdrawable as cash unless we agree otherwise in support. A payment is credited only after provider verification; the same transaction cannot be credited twice.</p>
+<h2>Delivery and refunds</h2><p>Code-stock products deliver instantly after successful payment. Manual orders are delivered after payment confirmation. If we fail to deliver a paid order, contact Telegram support with your order details for redelivery or refund to wallet/original method as applicable. Completed deliveries to the UID provided are final.</p>
+<h2>Fair use</h2><p>Fraud, fake payment proof, chargeback abuse or attempts to exploit the wallet may lead to account restriction and cancellation of pending orders.</p>
+<h2>Contact</h2><p>Telegram: <a href="https://t.me/bdrubeltopup">t.me/bdrubeltopup</a> · Privacy: <a href="/privacy-policy">Privacy Policy</a></p>`);
+const ACCOUNT_DELETION_HTML = policyPage('Account Deletion', `
+<h1>Delete Your Account</h1><p><small>BD RUBEL TOP UP · bdrubeltopup.cyou</small></p>
+<p>You can request deletion of your BD RUBEL TOP UP account and associated personal data at any time.</p>
+<h2>How to request</h2><ol><li>Message our Telegram support: <a href="https://t.me/bdrubeltopup">https://t.me/bdrubeltopup</a></li><li>Write: "Account delete" and the email address of your Google account used on the site, plus your Support PIN if you know it.</li><li>We verify ownership, then delete your account.</li></ol>
+<h2>What is deleted</h2><p>Your profile (name, email, picture), wallet record, order history and delivered codes are deleted. Limited payment/fraud-prevention records may be retained where legally required. <strong>Use any remaining wallet balance before requesting deletion — deletion is permanent and balance cannot be restored.</strong></p>
+<p>বাংলা: অ্যাকাউন্ট মুছতে Telegram সাপোর্টে "Account delete" লিখে আপনার Google email পাঠান।</p>`);
+
 const server = http.createServer((req, res) => {
   ready.then(function () { handle(req, res); }).catch(function () {
     try { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('500 Internal Server Error'); } catch (e) {}
@@ -1842,6 +1878,19 @@ function handle(req, res) {
       return res.end('404 Not Found');
     }
     return serveFile(path.join(UPLOAD_DIR, name), res, 'public, max-age=31536000, immutable');
+  }
+
+  if (pathname === '/privacy-policy' || pathname === '/privacy-policy/') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+    return res.end(req.method === 'HEAD' ? undefined : PRIVACY_POLICY_HTML);
+  }
+  if (pathname === '/terms' || pathname === '/terms/') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+    return res.end(req.method === 'HEAD' ? undefined : TERMS_HTML);
+  }
+  if (pathname === '/account-deletion' || pathname === '/account-deletion/') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+    return res.end(req.method === 'HEAD' ? undefined : ACCOUNT_DELETION_HTML);
   }
 
   if (pathname === '/robots.txt') {
