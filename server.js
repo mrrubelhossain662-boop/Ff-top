@@ -896,8 +896,8 @@ const SITEMAP_XML = '<?xml version="1.0" encoding="UTF-8"?>\n'
 
 function applySeo(html) {
   const title = 'BD Rubel Top Up | Free Fire Diamond Top Up in Bangladesh';
-  const description = 'BD Rubel Top Up (BDRubelTopUp) — Free Fire Diamond Top Up in Bangladesh. FF UID top-up, weekly/monthly packages, FF likes and more, with easy ordering and support.';
-  const keywords = 'BD Rubel Top Up, BDRubelTopUp, BD Rubel Topup, Free Fire Diamond Top Up, FF Diamond Top Up, Free Fire top up Bangladesh, FF UID top up, diamond top up BD, weekly monthly top up, FF likes';
+  const description = 'BD Rubel Top Up (BDRubelTopUp) — Free Fire Diamond Top Up and Diamond Top Up in Bangladesh. FF Top Up, UID top-up, weekly/monthly packages, FF likes and more, with easy ordering and support.';
+  const keywords = 'BD Rubel Top Up, BDRubelTopUp, BD Rubel Topup, FF, Top Up, Free Fire Diamond Top Up, Diamond Top Up, FF Diamond Top Up, Free Fire top up Bangladesh, FF UID top up, diamond top up BD, weekly monthly top up, FF likes';
   const image = SITE_URL + 'Main%20logo.jpg';
   const ld = {
     '@context': 'https://schema.org',
@@ -907,7 +907,7 @@ function applySeo(html) {
         '@id': SITE_URL + '#website',
         url: SITE_URL,
         name: 'BD Rubel Top Up',
-        alternateName: ['BDRubelTopUp', 'BD Rubel Topup', 'bdrubeltopup'],
+        alternateName: ['BDRubelTopUp', 'BD Rubel Topup', 'bdrubeltopup', 'BD Rubel Top Up'],
         description: description,
         inLanguage: ['bn-BD', 'en']
       },
@@ -971,7 +971,7 @@ function applySeo(html) {
   if (html.indexOf('class="seo-brand"') < 0) {
     html = html.replace('<p class="copy">',
       '<p class="seo-brand" style="text-align:center;font-size:12.5px;line-height:1.6;color:#666b85;margin:0 0 6px">'
-      + '<strong>BD Rubel Top Up</strong> (BDRubelTopUp) — Free Fire Diamond Top Up in Bangladesh: FF UID top-up, weekly/monthly packages and FF likes.</p>\n    <p class="copy">');
+      + '<strong>BD Rubel Top Up</strong> (BDRubelTopUp) — Free Fire Diamond Top Up and Diamond Top Up in Bangladesh: FF Top Up, UID top-up, weekly/monthly packages and FF likes.</p>\n    <p class="copy">');
   }
   return html;
 }
