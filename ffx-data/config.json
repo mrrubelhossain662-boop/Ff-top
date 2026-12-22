@@ -59,6 +59,12 @@
           "label": "100 Diamond",
           "name": "100 Diamond",
           "price": 20
+        },
+        {
+          "id": "pk-6192d9bf7f3c",
+          "label": "200",
+          "name": "200",
+          "price": 20
         }
       ],
       "rules": [],
