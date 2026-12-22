@@ -1227,12 +1227,15 @@ function renderOrders(root){
       var box=$('#oList');box.className='';box.innerHTML=r.orders.length?'':'<div class="soon">কোনো অর্ডার নেই</div>';
       r.orders.forEach(function(o){
         var c=document.createElement('div');c.className='card';
-        c.innerHTML='<div class="u-info"><b>#'+esc(o.id)+' · '+esc(o.package)+'</b>'
+        var manual=!o.isCodeStock&&!o.hasReserved&&!o.code;
+        c.innerHTML='<div class="u-info"><b>#'+esc(o.id)+' · '+esc(o.sectionName||o.productKey||'')+' · '+esc(o.package)+'</b>'
+          +(o.playerId?'<small style="font-size:15px;color:#1d4ed8"><b>Player UID: '+esc(o.playerId)+'</b></small>':'')
           +'<small>'+esc(o.userName||'')+' · '+esc(o.userEmail||'')+'</small>'
-          +'<small>'+esc(o.date||'')+' · '+esc(o.pay||'')+' · ৳'+esc(o.price)+' · <b>'+esc(o.status)+'</b>'
-          +(o.playerId?' · Player ID: '+esc(o.playerId):'')+(o.hasReserved?' · Code reserved':'')+'</small></div>'
-          +(o.status==='Pending'?'<div class="u-ctl"><button type="button" class="btn sm danger rj">Reject</button></div>':'');
-        var rj=$('.rj',c);
+          +'<small>'+esc(o.date||'')+' · '+esc(o.pay||'')+(o.paymentStatus?' ('+esc(o.paymentStatus)+')':'')+' · ৳'+esc(o.price)+' · <b>'+esc(o.status)+'</b>'
+          +(manual?' · Manual order':' · Code stock (auto)')+(o.hasReserved?' · Code reserved':'')+'</small></div>'
+          +(o.status==='Pending'&&manual?'<div class="u-ctl"><button type="button" class="btn sm ap" style="background:linear-gradient(135deg,#16a34a,#15803d)">✓ Approve</button><button type="button" class="btn sm danger rj">✕ Cancel</button></div>'
+            :(o.status==='Pending'?'<div class="u-ctl"><button type="button" class="btn sm danger rj">✕ Cancel</button></div>':''));
+        var rj=$('.rj',c),ap=$('.ap',c);
         function act(a,btn){
           if(!confirm('Order #'+o.id+' '+a+' করবেন?'))return;
           btn.disabled=true;
@@ -1240,7 +1243,7 @@ function renderOrders(root){
             toast('হয়ে গেছে','ok');load();
           }).catch(function(e){toast(e.message,'bad');btn.disabled=false});
         }
-        if(rj)rj.onclick=function(){act('reject',this)};
+        if(rj)rj.onclick=function(){act('cancel',this)};if(ap)ap.onclick=function(){act('approve',this)};
         box.appendChild(c);
       });
     }).catch(function(e){$('#oList').innerHTML='<div class="soon">'+esc(e.message)+'</div>'});

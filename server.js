@@ -901,7 +901,7 @@ function applyHeadings(html) {
     const vid = sectionVideo(x);
     const card = '<a class="card" href="#sec-' + x.id + '" data-open="sec-' + x.id + '"><div class="thumb ph"><img src="' + esc(sectionImgSrc(x)) + '" alt="' + esc(x.name) + '" loading="lazy" decoding="async"></div><p>' + esc(x.name) + '</p></a>';
     if (!(vid.videoOn && vid.videoLinks.length)) return '    ' + card;
-    return '    <div class="card-wrap">' + card + '<button type="button" class="sec-video" data-sec-video="' + esc(x.id) + '">▶ ' + esc(vid.videoBtnTitle || 'টপ আপ ভিডিও সেটআপ') + '</button></div>';
+    return '    <div class="card-wrap">' + card + '<button type="button" class="sec-video" data-sec-video="' + esc(x.id) + '">▶ ' + esc(vid.videoBtnTitle || 'টপ আপ ভিডিও সেটআপ') + '</span></button></div>';
   };
   const groupHtml = function (title, cards) {
     return '  <div class="sec"><h2><em>' + esc(title) + '</em></h2></div>\n  <div class="grid">\n' + cards.join('\n') + '\n  </div>';
@@ -1431,7 +1431,7 @@ async function handleApi(req, res, pathname) {
       const order = {
         id: Date.now().toString(36).toUpperCase() + crypto.randomInt(100, 1000),
         status: 'Pending', date: fmt(now), updated: fmt(now), createdAt: now.toISOString(),
-        package: name, price: price, playerId: uidRequired ? playerId : '', pay: pay
+        package: name, price: price, playerId: uidRequired ? playerId : '', pay: pay, deliveryType: isCode ? 'code' : 'manual'
       };
       if (sec) { order.sectionId = sec.id; order.packageId = spk.id; order.sectionName = sec.name; }
       if (prodKey) order.productKey = prodKey;
@@ -1502,7 +1502,7 @@ async function handleApi(req, res, pathname) {
       Object.values(usersDb.users).forEach(function (u) {
         (u.orders || []).forEach(function (o) {
           const c = Object.assign({}, o); const hasReserved = !!c.reservedCode; delete c.reservedCode;
-          list.push(Object.assign(c, { userId: u.id, userName: u.name || '', userEmail: u.email || '', hasReserved: hasReserved }));
+          list.push(Object.assign(c, { userId: u.id, userName: u.name || '', userEmail: u.email || '', hasReserved: hasReserved, isCodeStock: !!(hasReserved || c.code || c.deliveryType === 'code') }));
         });
       });
       list.sort(function (a, b) { return String(b.id).localeCompare(String(a.id)); });
@@ -1514,21 +1514,31 @@ async function handleApi(req, res, pathname) {
       if (!u) return sendJson(res, 404, { error: 'ইউজার পাওয়া যায়নি' });
       const o = (u.orders || []).filter(function (x) { return x.id === String(body.orderId || ''); })[0];
       if (!o) return sendJson(res, 404, { error: 'অর্ডার পাওয়া যায়নি' });
-      if (o.status !== 'Pending') return sendJson(res, 400, { error: 'এই অর্ডার ইতিমধ্যে ' + o.status });
+      if (o.status !== 'Pending') {
+        if ((body.action === 'approve' && o.status === 'Completed') || ((body.action === 'reject' || body.action === 'cancel') && o.status === 'Cancelled'))
+          return sendJson(res, 200, { ok: true, orderId: o.id, status: o.status, already: true });
+        return sendJson(res, 400, { error: 'এই অর্ডার ইতিমধ্যে ' + o.status });
+      }
       const fmt2 = function (d) { return d.toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }); };
       if (body.action === 'approve') {
         if (o.reservedCode) {
           o.code = o.reservedCode; delete o.reservedCode;
           u.codes = u.codes || [];
-          u.codes.unshift({ title: (o.sectionName || 'Diamond Card') + ' - ' + o.package, code: o.code, orderId: o.id, date: fmt2(new Date()) });
+          if (!(u.codes || []).some(function (x) { return x.orderId === o.id; })) u.codes.unshift({ title: (o.sectionName || 'Diamond Card') + ' - ' + o.package, code: o.code, orderId: o.id, date: fmt2(new Date()) });
         }
         o.status = 'Completed'; o.updated = fmt2(new Date());
-      } else if (body.action === 'reject') {
+      } else if (body.action === 'reject' || body.action === 'cancel') {
         if (o.reservedCode && o.sectionId && o.packageId) {
           stockBox(o.sectionId, o.packageId, true).unshift(o.reservedCode);
           touchStock();
         }
         delete o.reservedCode;
+        if (!o.refunded && (o.pay === 'Wallet Pay' || o.paymentStatus === 'Paid')) {
+          o.refunded = true;
+          u.balance = Math.round(((u.balance || 0) + Number(o.price || 0)) * 100) / 100;
+          u.transactions = u.transactions || [];
+          u.transactions.unshift({ number: o.id, amount: Number(o.price || 0), status: 'Order Refund', date: fmt2(new Date()) });
+        }
         o.status = 'Cancelled'; o.updated = fmt2(new Date());
       } else return sendJson(res, 400, { error: 'ভুল কাজ' });
       saveUsers();
