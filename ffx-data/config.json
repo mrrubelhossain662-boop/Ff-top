@@ -61,6 +61,12 @@
         "prod:in",
         "prod:uc"
       ]
+    },
+    {
+      "id": "non-root-panel",
+      "title": "NON-ROOT PANEL",
+      "enabled": true,
+      "items": []
     }
   ]
 }
