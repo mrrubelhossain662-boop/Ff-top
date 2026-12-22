@@ -60,7 +60,26 @@
           "name": "100 Diamond",
           "price": 20,
           "stockBox": true,
-          "videoOn": false
+          "videoOn": true,
+          "videoBtnTitle": "FILE & SETUP",
+          "videoLinks": [
+            {
+              "title": "FILE & SETUP",
+              "url": "https://youtu.be/eMRAJalvdEg?si=oN7HWRdsB0I0AB4X"
+            },
+            {
+              "title": "Hd",
+              "url": "https://youtu.be/eMRAJalvdEg?si=oN7HWRdsB0I0AB4X"
+            },
+            {
+              "title": "Hdd",
+              "url": "https://youtu.be/eMRAJalvdEg?si=oN7HWRdsB0I0AB4X"
+            },
+            {
+              "title": "Sjhs",
+              "url": "https://youtu.be/eMRAJalvdEg?si=oN7HWRdsB0I0AB4X"
+            }
+          ]
         }
       ],
       "rules": [],
