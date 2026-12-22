@@ -1880,6 +1880,24 @@ function handle(req, res) {
     return serveFile(path.join(UPLOAD_DIR, name), res, 'public, max-age=31536000, immutable');
   }
 
+  if (pathname === '/app.apk' || pathname === '/download/app.apk') {
+    const apkPath = path.join(ROOT_DIR, 'app.apk');
+    return fs.stat(apkPath, function (err, st) {
+      if (err || !st.isFile()) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('404 Not Found');
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.android.package-archive',
+        'Content-Disposition': 'attachment; filename="BD-RUBEL-TOP-UP.apk"',
+        'Content-Length': st.size,
+        'Cache-Control': 'public, max-age=3600'
+      });
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(apkPath).pipe(res);
+    });
+  }
+
   if (pathname === '/privacy-policy' || pathname === '/privacy-policy/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
     return res.end(req.method === 'HEAD' ? undefined : PRIVACY_POLICY_HTML);
