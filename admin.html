@@ -807,7 +807,7 @@ function drawProduct(b,key){
           '<label class="lb">Package name</label><input class="inp" data-f="label" placeholder="e.g. 100 Diamond" maxlength="140">'+
           '<div class="g2"><div><label class="lb">Price (BDT)</label><input class="inp" data-f="price" inputmode="decimal" placeholder="85"></div>'+
           '<div><label class="lb">Order name <span class="opt">(optional)</span></label><input class="inp" data-f="name" placeholder="Same as name" maxlength="100"></div></div>'+
-        (delivery==='code'?'<label class="lb">Card code stock box <span class="opt">(one code per line — only this package)</span> <b data-stock-count></b></label><textarea class="ta" data-f="stock" placeholder="CODE-1111\nCODE-2222" style="min-height:90px"></textarea>':'');
+        '';
         $('[data-f=label]',r).value=x.label;$('[data-f=price]',r).value=x.price;$('[data-f=name]',r).value=(x.name&&x.name!==x.label)?x.name:'';
         $('[data-a=up]',r).onclick=function(){sync();var t=pk[i];pk[i]=pk[i-1];pk[i-1]=t;drawPk()};
         $('[data-a=down]',r).onclick=function(){sync();var t=pk[i];pk[i]=pk[i+1];pk[i+1]=t;drawPk()};
@@ -1077,7 +1077,8 @@ function drawSectionForm(b,cur,presetHeading){
           '<button type="button" class="ib del" data-a="del" '+(pk.length<=1?'disabled':'')+' aria-label="Delete">'+ic('trash')+'</button></div></div>'+
         '<label class="lb">Package name</label><input class="inp" data-f="label" placeholder="e.g. 100 Diamond" maxlength="140">'+
         '<div class="g2"><div><label class="lb">Price (BDT)</label><input class="inp" data-f="price" inputmode="decimal" placeholder="85"></div>'+
-        '<div><label class="lb">Order name <span class="opt">(optional)</span></label><input class="inp" data-f="name" placeholder="Same as name" maxlength="100"></div></div>';
+        '<div><label class="lb">Order name <span class="opt">(optional)</span></label><input class="inp" data-f="name" placeholder="Same as name" maxlength="100"></div></div>'+
+        (delivery==='code'?'<div style="margin-top:12px;padding:12px;border:2px solid #2563eb;border-radius:12px;background:#eff6ff"><label class="lb" style="font-size:15px">💎 Diamond Card code stock box <b data-stock-count></b></label><p style="margin:4px 0 8px;font-size:12px;opacity:.85">এক লাইনে একটি code বসান (সর্বোচ্চ ৫০০০টি)। শুধু এই package-এর জন্য। নিচের Save section বাটনে চাপ দিলে code save হবে।</p><textarea class="ta" data-f="stock" placeholder="CODE-1111\nCODE-2222" style="min-height:110px;background:#fff"></textarea></div>':'');
       $('[data-f=label]',r).value=x.label;$('[data-f=price]',r).value=x.price;$('[data-f=name]',r).value=(x.name&&x.name!==x.label)?x.name:'';
       var sbx=$('[data-f=stock]',r);
       if(sbx){sbx.value=x.stockCodes||'';var cnt=$('[data-stock-count]',r);
@@ -1090,7 +1091,7 @@ function drawSectionForm(b,cur,presetHeading){
     });
     $('#csPkAdd',pbody).onclick=function(){
       sync();if(pk.length>=40){toast('Maximum 40 packages','bad');return}
-      pk.push({label:'',name:'',price:''});drawPk();
+      pk.push({label:'',name:'',price:'',stockCodes:''});drawPk();
       var L=pbody.querySelectorAll('.pk-row [data-f=label]');L[L.length-1].focus();
     };
   };
@@ -1113,6 +1114,7 @@ function drawSectionForm(b,cur,presetHeading){
     for(var i=0;i<pk.length;i++){
       if(!pk[i].label.trim()){toast('Package '+(i+1)+': name is empty','bad');return}
       if(String(pk[i].price).trim()===''||!isFinite(Number(pk[i].price))||Number(pk[i].price)<0){toast('Package '+(i+1)+': enter a valid price','bad');return}
+      if(delivery==='code'&&String(pk[i].stockCodes||'').split('\n').filter(function(v){return v.trim()}).length>5000){toast('Package '+(i+1)+': সর্বোচ্চ ৫০০০টি code রাখা যাবে','bad');return}
     }
     var body={
       action:cur?'update':'add',id:cur?cur.id:undefined,name:name,
