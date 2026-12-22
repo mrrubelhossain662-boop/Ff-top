@@ -46,7 +46,93 @@
     "siteName": "2026 BD Rubel Topup",
     "playUrl": "https://apkadmin.com/njfbts2e9w43/.html"
   },
-  "sections": null,
+  "sections": [
+    {
+      "id": "rezzx-mods-panel",
+      "name": "REZZX MODS PANEL",
+      "title": "Ok",
+      "pill": "এক সেকেন্ডের মধ্যে অর্ডার কমপ্লিট",
+      "image": "section-1797965349980-9908.jpg",
+      "packages": [
+        {
+          "id": "pk-fe3c5d3bdc0f",
+          "label": "1 Hours",
+          "name": "1 Hours",
+          "price": 20,
+          "stockBox": true
+        },
+        {
+          "id": "pk-a5ac00201ed9",
+          "label": "3 Hours",
+          "name": "3 Hours",
+          "price": 40,
+          "stockBox": true
+        },
+        {
+          "id": "pk-39246a163920",
+          "label": "6 Hours",
+          "name": "6 Hours",
+          "price": 70,
+          "stockBox": true
+        },
+        {
+          "id": "pk-86a623ff7e9f",
+          "label": "12 Hours",
+          "name": "12 Hours",
+          "price": 150,
+          "stockBox": true
+        },
+        {
+          "id": "pk-b6162260148e",
+          "label": "1 Days",
+          "name": "1 Days",
+          "price": 250,
+          "stockBox": true
+        },
+        {
+          "id": "pk-e54a6846bb09",
+          "label": "3 Days",
+          "name": "3 Days",
+          "price": 500,
+          "stockBox": true
+        },
+        {
+          "id": "pk-0e0adf87913a",
+          "label": "7 Days",
+          "name": "7 Days",
+          "price": 700,
+          "stockBox": true
+        },
+        {
+          "id": "pk-47b673fa5bec",
+          "label": "10 Days",
+          "name": "10 Days",
+          "price": 1100,
+          "stockBox": true
+        }
+      ],
+      "rules": [
+        "🚨 ⚠️ সতর্ক বার্তা ⚠️🚨",
+        "📢 সকলের অবগতির জন্য জানানো যাচ্ছে:",
+        "এই প্যানেলটি Root এবং Non-Root উভয় ডিভাইসেই ব্যবহার করতে পারবেন। তবে আপাতত কেউ নিজের মেইন আইডি (Main ID) দিয়ে প্যানেলটি ব্যবহার করবেন না।",
+        "✅ এই প্যানেল ব্যবহার করে আপনারা:",
+        "- 🎮 Custom খেলতে পারবেন।",
+        "- 🔥 CS/MS খেলতে পারবেন।",
+        "⚠️ কিছু গুরুত্বপূর্ণ নিয়ম মেনে খেলবেন:",
+        "1️⃣ অবশ্যই সেকেন্ড আইডি (Second ID) দিয়ে খেলবেন।",
+        "2️⃣ প্যানেলের নির্দিষ্ট অপশন ও নিয়ম মেনে ব্যবহার করবেন।",
+        "3️⃣ আপাতত কোনো অবস্থাতেই মেইন আইডি ব্যবহার করবেন না।",
+        "🛡️ বিশেষ ঘোষণা:",
+        "যখন প্যানেলটি মেইন আইডির জন্য সম্পূর্ণ প্রস্তুত ও নিরাপদ হবে, তখন আপনাদের সবাইকে জানিয়ে দেওয়া হবে।",
+        "🙏 সবাই নিয়ম মেনে ব্যবহার করবেন এবং নিজের মেইন আইডির নিরাপত্তার বিষয়টি গুরুত্বের সঙ্গে বিবেচনা করবেন।",
+        "❤️ ধন্যবাদ সবাইকে।"
+      ],
+      "enabled": false,
+      "delivery": "code",
+      "uidRequired": false,
+      "videoOn": false
+    }
+  ],
   "headings": [
     {
       "id": "free-fire-topup",
@@ -66,7 +152,9 @@
       "id": "non-root-panel",
       "title": "NON-ROOT PANEL",
       "enabled": true,
-      "items": []
+      "items": [
+        "sec:rezzx-mods-panel"
+      ]
     }
   ]
 }
