@@ -386,7 +386,8 @@ var SECTIONS=[
   {id:'sections',title:'Add Section / Package',icon:'plus',render:renderSections},
   {id:'headings',title:'Heading / Group',icon:'menu',render:renderHeadings},
   {id:'users',title:'All Users / Balance',icon:'grp',render:renderUsers},
-  {id:'orders',title:'Orders / Approve',icon:'okc',render:renderOrders}
+  {id:'orders',title:'Orders / Approve',icon:'okc',render:renderOrders},
+  {id:'autopay',title:'Auto Payment (bKash/Nagad)',icon:'okc',render:renderAutoPay}
 ];
 
 function openMenu(){
@@ -1150,6 +1151,39 @@ function drawSectionForm(b,cur,presetHeading){
   }
   $('#login').classList.remove('hidden');
 })();
+
+
+function renderAutoPay(root){
+  var wrap=document.createElement('div');wrap.className='u-wrap';root.appendChild(wrap);
+  wrap.innerHTML='<div class="card" style="padding:18px">'
+    +'<b style="font-size:17px">💳 RupantorPay Auto Payment</b>'
+    +'<p style="opacity:.8;margin:8px 0 14px">শুধু <b>bKash</b> ও <b>Nagad</b>। RupantorPay Brands page থেকে API key কপি করে এখানে বসান। Key শুধু server-এ encrypted থাকবে, website-এ দেখা যাবে না।</p>'
+    +'<div id="apStatus" style="margin-bottom:12px">লোড হচ্ছে…</div>'
+    +'<label class="lb">Auto Payment</label>'
+    +'<select class="inp" id="apEnabled"><option value="0">OFF</option><option value="1">ON</option></select>'
+    +'<label class="lb" style="margin-top:12px">RupantorPay API Key</label>'
+    +'<input class="inp" id="apKey" type="password" autocomplete="off" placeholder="নতুন key বসাতে এখানে লিখুন (খালি রাখলে আগেরটাই থাকবে)">'
+    +'<label class="lb" style="margin-top:12px">Payment Base URL</label>'
+    +'<input class="inp" id="apBase" placeholder="https://payment.rupantorpay.com">'
+    +'<button type="button" class="btn" id="apSave" style="margin-top:16px;width:100%">Save Auto Payment</button>'
+    +'<p style="opacity:.75;margin-top:12px">Phone-এ RupantorPay app link করে Connected রাখতে হবে, নাহলে SMS verify হবে না।</p>'
+    +'</div>';
+  function load(){
+    api('/api/admin/rupantorpay').then(function(r){
+      $('#apEnabled').value=r.enabled?'1':'0';
+      $('#apBase').value=r.baseUrl||'https://payment.rupantorpay.com';
+      $('#apStatus').innerHTML=r.enabled&&r.hasKey?'✅ <b>ON</b> — API key বসানো আছে':(r.hasKey?'⚠️ API key আছে, কিন্তু OFF':'⚠️ API key এখনও বসানো হয়নি');
+    }).catch(function(e){$('#apStatus').textContent=e.message});
+  }
+  $('#apSave').onclick=function(){
+    var btn=this;btn.disabled=true;
+    api('/api/admin/rupantorpay',{enabled:$('#apEnabled').value==='1',apiKey:$('#apKey').value,baseUrl:$('#apBase').value})
+      .then(function(){toast('Auto Payment saved','ok');$('#apKey').value='';load();})
+      .catch(function(e){toast(e.message,'bad')})
+      .then(function(){btn.disabled=false});
+  };
+  load();
+}
 
 function renderOrders(root){
   var wrap=document.createElement('div');wrap.className='u-wrap';root.appendChild(wrap);

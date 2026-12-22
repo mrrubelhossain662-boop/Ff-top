@@ -309,11 +309,11 @@ function writeLocalConfig(obj) {
 
 
 // ===== User accounts (Google login): profile + wallet + orders =====
-let usersDb = { users: {}, sessions: {}, stock: {} };
+let usersDb = { users: {}, sessions: {}, stock: {}, payments: { settings: {}, records: {} } };
 function loadLocalUsers() {
   try {
     const j = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
-    if (j && typeof j === 'object') usersDb = { users: j.users || {}, sessions: j.sessions || {}, stock: (j.stock && typeof j.stock === 'object') ? j.stock : {} };
+    if (j && typeof j === 'object') usersDb = { users: j.users || {}, sessions: j.sessions || {}, stock: (j.stock && typeof j.stock === 'object') ? j.stock : {}, payments: (j.payments && typeof j.payments === 'object') ? j.payments : { settings: {}, records: {} } };
   } catch (e) {}
   const now = Date.now();
   Object.keys(usersDb.sessions).forEach(function (k) { if (!usersDb.sessions[k] || usersDb.sessions[k].exp < now) delete usersDb.sessions[k]; });
@@ -351,7 +351,7 @@ async function loadRemoteUsers() {
       shas[GH_DIR + '/users.enc.json'] = j.sha;
       const remote = decryptUsers(Buffer.from(j.content, 'base64'));
       if (remote && typeof remote === 'object') {
-        usersDb = { users: remote.users || {}, sessions: remote.sessions || {}, stock: (remote.stock && typeof remote.stock === 'object') ? remote.stock : {} };
+        usersDb = { users: remote.users || {}, sessions: remote.sessions || {}, stock: (remote.stock && typeof remote.stock === 'object') ? remote.stock : {}, payments: (remote.payments && typeof remote.payments === 'object') ? remote.payments : { settings: {}, records: {} } };
         loadLocalUsersCleanup();
         fs.mkdirSync(DATA_DIR, { recursive: true });
         fs.writeFileSync(USERS_FILE, JSON.stringify(usersDb, null, 2), { mode: 0o600 });
@@ -436,6 +436,141 @@ async function verifyGoogleCredential(credential) {
   if (String(u.email_verified) !== 'true' || !u.email) throw new Error('Google ইমেইল verified নয়');
   return u;
 }
+
+// ===== RupantorPay auto payment (bKash + Nagad only) =====
+const RUPANTOR_DEFAULT_BASE = (process.env.RUPANTORPAY_BASE_URL || 'https://payment.rupantorpay.com').replace(/\/$/, '');
+const PAY_SITE_URL = (process.env.SITE_URL || 'https://bdrubeltopup.cyou').replace(/\/$/, '');
+function payDb() {
+  if (!usersDb.payments || typeof usersDb.payments !== 'object') usersDb.payments = { settings: {}, records: {} };
+  if (!usersDb.payments.settings) usersDb.payments.settings = {};
+  if (!usersDb.payments.records) usersDb.payments.records = {};
+  return usersDb.payments;
+}
+function encryptSecret(v) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', usersKey(), iv);
+  const data = Buffer.concat([c.update(String(v), 'utf8'), c.final()]);
+  return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: data.toString('base64') };
+}
+function decryptSecret(o) {
+  if (!o || !o.iv || !o.tag || !o.data) return '';
+  try {
+    const d = crypto.createDecipheriv('aes-256-gcm', usersKey(), Buffer.from(o.iv, 'base64'));
+    d.setAuthTag(Buffer.from(o.tag, 'base64'));
+    return Buffer.concat([d.update(Buffer.from(o.data, 'base64')), d.final()]).toString('utf8');
+  } catch (e) { return ''; }
+}
+function rupantorSettings() {
+  const st = payDb().settings || {};
+  const envKey = (process.env.RUPANTORPAY_API_KEY || '').trim();
+  return {
+    enabled: st.enabled === true,
+    baseUrl: String(st.baseUrl || RUPANTOR_DEFAULT_BASE).replace(/\/$/, ''),
+    apiKey: envKey || decryptSecret(st.apiKeyEnc),
+    hasKey: !!(envKey || st.apiKeyEnc)
+  };
+}
+function rupantorReady() { const c = rupantorSettings(); return c.enabled && !!c.apiKey; }
+async function rupantorCall(pathname, body) {
+  const c = rupantorSettings();
+  if (!c.apiKey) throw new Error('Auto payment API key বসানো হয়নি');
+  let r;
+  try {
+    r = await fetch(c.baseUrl + pathname, {
+      method: 'POST',
+      headers: { 'X-API-KEY': c.apiKey, 'Accept': 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(20000)
+    });
+  } catch (e) { throw new Error('Payment server-এর সাথে যোগাযোগ করা যাচ্ছে না, আবার চেষ্টা করুন'); }
+  let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(String((j && (j.message || j.error)) || 'Payment তৈরি হয়নি, আবার চেষ্টা করুন').slice(0, 200));
+  return j;
+}
+function pickField(o, keys) {
+  if (!o || typeof o !== 'object') return '';
+  for (const k of keys) { if (o[k] !== undefined && o[k] !== null && String(o[k]).trim() !== '') return o[k]; }
+  for (const k of Object.keys(o)) {
+    const v = pickField(o[k], keys);
+    if (v !== '') return v;
+  }
+  return '';
+}
+async function createRupantorCheckout(u, rec) {
+  const j = await rupantorCall('/api/payment/checkout', {
+    fullname: u.name || 'Customer', email: u.email || 'customer@bdrubeltopup.cyou',
+    amount: rec.amount,
+    success_url: PAY_SITE_URL + '/api/payment/return?record=' + encodeURIComponent(rec.id) + '&result=success',
+    cancel_url: PAY_SITE_URL + '/api/payment/return?record=' + encodeURIComponent(rec.id) + '&result=cancel',
+    webhook_url: PAY_SITE_URL + '/api/payment/webhook',
+    metadata: { order_id: rec.id, record_id: rec.id, type: rec.type }
+  });
+  const url = pickField(j, ['payment_url', 'paymentUrl', 'checkout_url', 'url']);
+  if (!url || !/^https:\/\//i.test(String(url))) throw new Error('Payment page তৈরি হয়নি, আবার চেষ্টা করুন');
+  const tx = pickField(j, ['transaction_id', 'transactionId', 'invoice_id', 'invoiceId', 'id']);
+  if (tx) rec.transactionId = String(tx).slice(0, 120);
+  rec.paymentUrl = String(url).slice(0, 1000);
+  return rec.paymentUrl;
+}
+function paymentPaid(j) {
+  const st = String(pickField(j, ['status', 'payment_status', 'state']) || '').toLowerCase();
+  return ['completed', 'complete', 'success', 'successful', 'paid', 'approved'].indexOf(st) !== -1;
+}
+function completePayment(rec, txId) {
+  if (rec.status === 'completed') return true;
+  const dup = Object.values(payDb().records).some(function (x) {
+    return x.id !== rec.id && x.status === 'completed' && txId && x.transactionId === txId;
+  });
+  if (dup) return false;
+  const u = usersDb.users[rec.userId];
+  if (!u) return false;
+  const now = new Date();
+  const fmt = function (d) { return d.toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' }); };
+  if (rec.type === 'add_money') {
+    u.balance = Math.round(((u.balance || 0) + rec.amount) * 100) / 100;
+    u.transactions = u.transactions || [];
+    u.transactions.unshift({ number: rec.id, amount: rec.amount, status: 'Auto Payment (bKash/Nagad)', date: fmt(now) });
+  } else if (rec.type === 'order') {
+    const o = (u.orders || []).filter(function (x) { return x.id === rec.orderId; })[0];
+    if (!o) return false;
+    o.paymentStatus = 'Paid';
+    o.pay = 'Instant Pay (Auto)';
+    o.updated = fmt(now);
+    if (o.reservedCode) {
+      o.code = o.reservedCode; delete o.reservedCode;
+      o.status = 'Completed';
+      u.codes = u.codes || [];
+      u.codes.unshift({ title: (o.sectionName || 'Diamond Card') + ' - ' + o.package, code: o.code, orderId: o.id, date: fmt(now) });
+    }
+  }
+  rec.status = 'completed';
+  rec.completedAt = now.toISOString();
+  if (txId) rec.transactionId = txId;
+  saveUsers();
+  return true;
+}
+async function verifyAndComplete(rec, txHint) {
+  if (!rec) return false;
+  if (rec.status === 'completed') return true;
+  const tx = String(txHint || rec.transactionId || rec.id).slice(0, 120);
+  const j = await rupantorCall('/api/payment/verify-payment', { transaction_id: tx });
+  if (!paymentPaid(j)) return false;
+  const amtRaw = pickField(j, ['amount', 'paid_amount', 'total_amount', 'total']);
+  if (amtRaw !== '' && Math.abs(Number(amtRaw) - Number(rec.amount)) > 0.01) return false;
+  const realTx = String(pickField(j, ['transaction_id', 'transactionId', 'trx_id', 'trxId']) || tx).slice(0, 120);
+  return completePayment(rec, realTx);
+}
+function newPaymentRecord(u, type, amount, orderId) {
+  const rec = {
+    id: 'RP' + Date.now().toString(36).toUpperCase() + crypto.randomInt(1000, 10000),
+    userId: u.id, type: type, amount: Math.round(Number(amount) * 100) / 100,
+    orderId: orderId || '', status: 'pending', transactionId: '',
+    createdAt: new Date().toISOString()
+  };
+  payDb().records[rec.id] = rec;
+  return rec;
+}
+
 function allPackages() {
   const defs = getDefaults(), P = config.prod || {}, out = [];
   PRODUCTS.forEach(function (p) {
@@ -1157,6 +1292,37 @@ async function handleApi(req, res, pathname) {
     if (req.method === 'GET' && pathname === '/api/latest-orders') {
       return sendJson(res, 200, { orders: latestOrders() });
     }
+
+    if (req.method === 'GET' && pathname === '/api/payment/config') {
+      return sendJson(res, 200, { autoPayment: rupantorReady(), methods: ['bKash', 'Nagad'] });
+    }
+    if (req.method === 'POST' && pathname === '/api/payment/add-money') {
+      const u = sessionUser(req);
+      if (!u) return sendJson(res, 401, { error: 'আগে Google দিয়ে লগইন করুন' });
+      if (!rupantorReady()) return sendJson(res, 400, { error: 'Auto payment এখনও চালু হয়নি' });
+      const body = await readJson(req, 4096);
+      const amount = Math.round(Number(body.amount) * 100) / 100;
+      if (!isFinite(amount) || amount < 10 || amount > 100000) return sendJson(res, 400, { error: 'কমপক্ষে ১০ ৳ লিখুন' });
+      const rec = newPaymentRecord(u, 'add_money', amount, '');
+      saveUsers();
+      try {
+        const url = await createRupantorCheckout(u, rec);
+        saveUsers();
+        return sendJson(res, 200, { ok: true, payment_url: url, record: rec.id });
+      } catch (e) {
+        rec.status = 'failed'; saveUsers();
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+    if (req.method === 'POST' && pathname === '/api/payment/webhook') {
+      const body = await readJson(req, 32768).catch(function () { return {}; });
+      const recId = String(pickField(body, ['record_id', 'order_id']) || '');
+      const tx = String(pickField(body, ['transaction_id', 'transactionId', 'invoice_id', 'invoiceId']) || '');
+      let rec = payDb().records[recId] || null;
+      if (!rec && tx) rec = Object.values(payDb().records).filter(function (x) { return x.transactionId === tx; })[0] || null;
+      if (rec) { try { await verifyAndComplete(rec, tx || rec.transactionId); } catch (e) {} }
+      return sendJson(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && pathname === '/api/orders') {
       const u = sessionUser(req);
       if (!u) return sendJson(res, 401, { error: 'আগে Google দিয়ে লগইন করুন' });
@@ -1214,6 +1380,25 @@ async function handleApi(req, res, pathname) {
       u.orders.unshift(order);
       saveUsers();
       const pubOrder = Object.assign({}, order); delete pubOrder.reservedCode;
+      if (pay === 'Instant Pay' && rupantorReady()) {
+        const rec = newPaymentRecord(u, 'order', price, order.id);
+        order.paymentStatus = 'Pending';
+        saveUsers();
+        try {
+          const url = await createRupantorCheckout(u, rec);
+          saveUsers();
+          return sendJson(res, 200, { ok: true, order: pubOrder, user: publicUser(u), payment_url: url });
+        } catch (e) {
+          rec.status = 'failed';
+          if (order.reservedCode && order.sectionId && order.packageId) {
+            stockBox(order.sectionId, order.packageId, true).unshift(order.reservedCode);
+            delete order.reservedCode; touchStock();
+          }
+          order.status = 'Cancelled';
+          saveUsers();
+          return sendJson(res, 400, { error: e.message });
+        }
+      }
       return sendJson(res, 200, { ok: true, order: pubOrder, user: publicUser(u) });
     }
 
@@ -1301,6 +1486,28 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 200, { ok: true, id: u.id, balance: u.balance, transactions: u.transactions.slice(0, 50) });
     }
 
+
+    if (req.method === 'GET' && pathname === '/api/admin/rupantorpay') {
+      const c = rupantorSettings();
+      return sendJson(res, 200, { enabled: c.enabled, hasKey: c.hasKey, baseUrl: c.baseUrl, methods: ['bKash', 'Nagad'] });
+    }
+    if (req.method === 'POST' && pathname === '/api/admin/rupantorpay') {
+      const body = await readJson(req, 8192);
+      const st = payDb().settings;
+      st.enabled = body.enabled === true;
+      if (typeof body.baseUrl === 'string' && body.baseUrl.trim()) {
+        const b = body.baseUrl.trim().replace(/\/$/, '');
+        if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(b)) return sendJson(res, 400, { error: 'Base URL ঠিক নেই' });
+        st.baseUrl = b;
+      }
+      if (typeof body.apiKey === 'string' && body.apiKey.trim()) {
+        st.apiKeyEnc = encryptSecret(body.apiKey.trim());
+      }
+      if (body.clearKey === true) delete st.apiKeyEnc;
+      saveUsers();
+      const c = rupantorSettings();
+      return sendJson(res, 200, { ok: true, enabled: c.enabled, hasKey: c.hasKey, baseUrl: c.baseUrl });
+    }
     if (req.method === 'GET' && pathname === '/api/admin/config') {
       return sendJson(res, 200, currentView());
     }
@@ -1595,6 +1802,17 @@ function handle(req, res) {
     return res.end('400 Bad Request');
   }
 
+
+  if (pathname === '/api/payment/return') {
+    const q = new URLSearchParams(req.url.split('?')[1] || '');
+    const rec = payDb().records[String(q.get('record') || '')] || null;
+    const dest = rec && rec.type === 'order' ? '/#my-orders' : '/#add-money';
+    const done = function () { res.writeHead(302, { Location: dest }); res.end(); };
+    if (rec && q.get('result') === 'success') {
+      verifyAndComplete(rec, rec.transactionId).then(done).catch(done);
+    } else done();
+    return;
+  }
   if (pathname.startsWith('/api/')) {
     return handleApi(req, res, pathname);
   }
