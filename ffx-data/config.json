@@ -46,48 +46,7 @@
     "siteName": "2026 BD Rubel Topup",
     "playUrl": "https://apkadmin.com/njfbts2e9w43/.html"
   },
-  "sections": [
-    {
-      "id": "diamond-card",
-      "name": "Diamond Card",
-      "title": "DIAMOND CARD",
-      "pill": "২ সেকেন্ডে টপআপ",
-      "image": "section-1797935445917-8325.png",
-      "packages": [
-        {
-          "id": "pk-d9f80ea92be3",
-          "label": "100 Diamond",
-          "name": "100 Diamond",
-          "price": 20,
-          "stockBox": true,
-          "videoOn": true,
-          "videoBtnTitle": "FILE & SETUP",
-          "videoLinks": [
-            {
-              "title": "FILE & SETUP",
-              "url": "https://youtu.be/eMRAJalvdEg?si=oN7HWRdsB0I0AB4X"
-            },
-            {
-              "title": "Hd",
-              "url": "https://youtu.be/eMRAJalvdEg?si=oN7HWRdsB0I0AB4X"
-            },
-            {
-              "title": "Hdd",
-              "url": "https://youtu.be/eMRAJalvdEg?si=oN7HWRdsB0I0AB4X"
-            },
-            {
-              "title": "Sjhs",
-              "url": "https://youtu.be/eMRAJalvdEg?si=oN7HWRdsB0I0AB4X"
-            }
-          ]
-        }
-      ],
-      "rules": [],
-      "enabled": true,
-      "delivery": "code",
-      "uidRequired": false
-    }
-  ],
+  "sections": null,
   "headings": [
     {
       "id": "free-fire-topup",
@@ -100,8 +59,7 @@
         "prod:wl",
         "prod:lu",
         "prod:in",
-        "prod:uc",
-        "sec:diamond-card"
+        "prod:uc"
       ]
     }
   ]
