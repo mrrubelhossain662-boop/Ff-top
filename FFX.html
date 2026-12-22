@@ -711,8 +711,9 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .cd-copy:active{transform:scale(.96)}
 .pk-wrap{display:flex;flex-direction:column;gap:8px}
 .pk-wrap .pk{flex:1;width:100%}
-.card-wrap{display:flex;flex-direction:column;gap:8px}
-.sec-video{border:0;border-radius:12px;padding:9px 8px;background:linear-gradient(135deg,#dc2626,#f97316);color:#fff;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px -10px rgba(220,38,38,.9);width:100%}
+.card-wrap{display:flex;flex-direction:column;gap:5px;min-width:0}
+.sec-video{border:0;border-radius:9px;padding:5px 6px;background:linear-gradient(135deg,#dc2626,#f97316);color:#fff;font-family:inherit;font-size:11px;line-height:1.25;font-weight:800;cursor:pointer;box-shadow:0 6px 14px -10px rgba(220,38,38,.9);width:100%;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:640px){.card-wrap{gap:4px}.sec-video{padding:4px 5px;font-size:10.5px;border-radius:8px}}
 .sec-video:active{transform:scale(.97)}
 .vpop{position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.55)}
 .vpop.show{display:flex}
@@ -2448,7 +2449,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   var buy=document.getElementById('buyBtn'), warn=document.getElementById('loginWarn');
   function upd(){
     document.getElementById('needAmt').textContent=sel.price;
-    if(window.__LOGGED_IN__){warn.style.display='none';buy.textContent='অর্ডার করুন';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';buy.textContent=(window.__ORDER_ON&&window.__ORDER_ON.ff===false)?'Order বন্ধ আছে':'অর্ডার করুন';buy.href='#';}
     else{warn.style.display='flex';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   document.querySelectorAll('#pkGrid .pk').forEach(function(b){
@@ -2479,7 +2480,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=document.getElementById('uid').value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');document.getElementById('uid').focus();return;}
-    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid,productKey:'ff'},toast);
     else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
@@ -2510,7 +2511,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   function upd(){
     document.getElementById('uidNeed').textContent=sel.price;
     document.getElementById('uidBal').textContent=BALANCE.toFixed(2);
-    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent=(window.__ORDER_ON&&window.__ORDER_ON.uid===false)?'Order বন্ধ আছে':'Buy Now';buy.href='#';}
     else{warn.style.display='flex';balRow.style.display='none';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   var balRow=document.getElementById('uidBalRow'), rf=document.getElementById('uidRf');
@@ -2564,7 +2565,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid,productKey:'uid'},toast);
     else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
@@ -2594,7 +2595,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   function upd(){
     document.getElementById('wmNeed').textContent=sel.price;
     document.getElementById('wmBal').textContent=BALANCE.toFixed(2);
-    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent=(window.__ORDER_ON&&window.__ORDER_ON.wm===false)?'Order বন্ধ আছে':'Buy Now';buy.href='#';}
     else{warn.style.display='flex';balRow.style.display='none';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   var balRow=document.getElementById('wmBalRow'), rf=document.getElementById('wmRf');
@@ -2648,7 +2649,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid,productKey:'wm'},toast);
     else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
@@ -2678,7 +2679,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   function upd(){
     document.getElementById('wlNeed').textContent=sel.price;
     document.getElementById('wlBal').textContent=BALANCE.toFixed(2);
-    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent=(window.__ORDER_ON&&window.__ORDER_ON.wl===false)?'Order বন্ধ আছে':'Buy Now';buy.href='#';}
     else{warn.style.display='flex';balRow.style.display='none';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   var balRow=document.getElementById('wlBalRow'), rf=document.getElementById('wlRf');
@@ -2732,7 +2733,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid,productKey:'wl'},toast);
     else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
@@ -2762,7 +2763,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   function upd(){
     document.getElementById('luNeed').textContent=sel.price;
     document.getElementById('luBal').textContent=BALANCE.toFixed(2);
-    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent=(window.__ORDER_ON&&window.__ORDER_ON.lu===false)?'Order বন্ধ আছে':'Buy Now';buy.href='#';}
     else{warn.style.display='flex';balRow.style.display='none';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   var balRow=document.getElementById('luBalRow'), rf=document.getElementById('luRf');
@@ -2816,7 +2817,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid,productKey:'lu'},toast);
     else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
@@ -2846,7 +2847,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   function upd(){
     document.getElementById('inNeed').textContent=sel.price;
     document.getElementById('inBal').textContent=BALANCE.toFixed(2);
-    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent='Buy Now';buy.href='#';}
+    if(window.__LOGGED_IN__){warn.style.display='none';balRow.style.display='flex';buy.textContent=(window.__ORDER_ON&&window.__ORDER_ON.in===false)?'Order বন্ধ আছে':'Buy Now';buy.href='#';}
     else{warn.style.display='flex';balRow.style.display='none';buy.textContent='Login';buy.href=LOGIN_URL;}
   }
   var balRow=document.getElementById('inBalRow'), rf=document.getElementById('inRf');
@@ -2900,7 +2901,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid},toast);
+    if(typeof window.submitOrder==='function') window.submitOrder({package:sel.name,price:sel.price,pay:sel.pay,playerId:uid,productKey:'in'},toast);
     else toast('অর্ডার সিস্টেম লোড হচ্ছে, আবার চেষ্টা করুন');
   });
   upd();
@@ -3509,6 +3510,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   }
   window.submitOrder=function(d,toastFn){
     var say=toastFn||toast;
+    if(d&&d.productKey&&window.__ORDER_ON&&window.__ORDER_ON[d.productKey]===false){say('এই section-এর order আপাতত বন্ধ আছে। পরে আবার চেষ্টা করুন');return;}
     say('অর্ডার সাবমিট হচ্ছে...');
     fetch('/api/orders',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})
       .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})

@@ -785,6 +785,16 @@ function drawProduct(b,key){
     patch({name:v('#pName',df.name),title:v('#pTitle',df.title),pill:v('#pPill',df.pill)});
   };
 
+  /* Order system ON/OFF (built-in sections only; no video button here) */
+  if(key!=='uc'){
+    var od=sc(n++,'wal','Order system','ON থাকলে user order করতে পারবে। API connect করার পর OFF করে দিলে এই section-এর order বন্ধ হয়ে যাবে, package দেখা যাবে।');
+    $('.sc-b',od).innerHTML='<label class="lb">Order system</label><select class="inp" id="pOrderOn"><option value="1">ON — order চালু</option><option value="0">OFF — order বন্ধ</option></select>'+
+      '<div class="btns"><button type="button" class="btn sm" id="pOrderSave">'+ic('save')+'Save order system</button></div>';
+    b.appendChild(od);
+    $('#pOrderOn',od).value=p.orderOn===false?'0':'1';
+    $('#pOrderSave',od).onclick=function(){patch({orderOn:$('#pOrderOn',od).value==='1'})};
+  }
+
   /* 3. Packages & prices */
   if(p.hasGrid){
     var pk=p.packages.map(function(x){return {label:x.label,name:x.name,price:x.price}});

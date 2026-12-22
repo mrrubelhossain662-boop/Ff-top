@@ -173,11 +173,18 @@ function sanitizePackages(list) {
   });
 }
 
+const ORDER_KEYS = ['ff', 'uid', 'wm', 'wl', 'lu', 'in'];
+function orderOn(key) { const c = (config.prod || {})[key]; return !c || c.orderOn !== false; }
+function builtinPackages(key) {
+  const defs = getDefaults(), P = config.prod || {};
+  return (P[key] && P[key].packages) || (defs[key] && defs[key].packages) || [];
+}
 function sanitizeProd(c) {
   const o = {};
   if (!c || typeof c !== 'object') return o;
   ['name', 'title', 'pill'].forEach(function (k) { if (typeof c[k] === 'string' && c[k].trim()) o[k] = c[k].trim().slice(0, 80); });
   if (c.packages) o.packages = sanitizePackages(c.packages);
+  if (typeof c.orderOn === 'boolean') o.orderOn = c.orderOn;
   if (Array.isArray(c.rules)) o.rules = c.rules.map(function (x) { return String(x == null ? '' : x).trim().slice(0, 300); }).filter(Boolean).slice(0, 20);
   return o;
 }
@@ -1109,6 +1116,7 @@ function applySiteConfig(html) {
       html = html.split("bindLinks('[data-link=\"youtube-channel\"]', validYtCh);").join("bindLinks('[data-link=\"youtube-channel\"]', (window.__LINKS && window.__LINKS.yt) || validYtCh);");
     }
   }
+  inj.push('window.__ORDER_ON = ' + JSON.stringify(Object.fromEntries(ORDER_KEYS.map(function (k) { return [k, orderOn(k)]; }))) + ';');
   html = applyProducts(html);
   html = applyCustomSections(html, inj);
   html = applyTexts(html, inj);
@@ -1244,7 +1252,7 @@ function currentView() {
       return {
         key: p.key, img: p.img, hasGrid: !!p.grid, hasRules: d.rules.length > 0 || !!c.rules,
         name: c.name || d.name, title: c.title || d.title, pill: c.pill || d.pill,
-        packages: c.packages || d.packages, rules: c.rules || d.rules,
+        packages: c.packages || d.packages, rules: c.rules || d.rules, orderOn: p.key === 'uc' ? null : orderOn(p.key),
         defaults: d, anyCustom: Object.keys(c).length > 0,
         custom: { packages: !!c.packages, rules: !!c.rules }
       };
@@ -1396,12 +1404,21 @@ async function handleApi(req, res, pathname) {
         if (!sec || !spk) return sendJson(res, 400, { error: 'প্যাকেজ পাওয়া যায়নি, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
         name = spk.name; price = Number(spk.price);
       }
+      let prodKey = ORDER_KEYS.indexOf(String(body.productKey || '')) !== -1 ? String(body.productKey) : '';
+      if (!sec && prodKey) {
+        const bp = builtinPackages(prodKey).filter(function (x) { return x.name === name && Number(x.price) === price; })[0];
+        if (!bp) return sendJson(res, 400, { error: 'প্যাকেজ/প্রাইস ঠিক নেই, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
+        if (!orderOn(prodKey)) return sendJson(res, 403, { error: 'এই section-এর order আপাতত বন্ধ আছে। পরে আবার চেষ্টা করুন বা support-এ যোগাযোগ করুন' });
+      }
       const isCode = !!(sec && spk && pkgStockOn(sec, spk));
       const uidRequired = sec ? (sec.uidRequired === undefined ? !isCode : !!sec.uidRequired) : true;
       if (uidRequired && playerId.length < 6) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
-      if (!spk) {
+      if (!spk && !prodKey) {
         const pkg = allPackages().filter(function (x) { return x.name === name && Number(x.price) === price; })[0];
         if (!pkg) return sendJson(res, 400, { error: 'প্যাকেজ/প্রাইস ঠিক নেই, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
+        const matched = ORDER_KEYS.filter(function (k) { return builtinPackages(k).some(function (x) { return x.name === name && Number(x.price) === price; }); });
+        if (matched.length && !matched.some(orderOn)) return sendJson(res, 403, { error: 'এই section-এর order আপাতত বন্ধ আছে। পরে আবার চেষ্টা করুন বা support-এ যোগাযোগ করুন' });
+        if (matched.length) prodKey = matched.filter(orderOn)[0];
       }
       if (pay === 'Wallet Pay' && (u.balance || 0) < price) return sendJson(res, 400, { error: 'ওয়ালেটে ব্যালেন্স কম। আগে Add Money করুন' });
       let box = null;
@@ -1417,6 +1434,7 @@ async function handleApi(req, res, pathname) {
         package: name, price: price, playerId: uidRequired ? playerId : '', pay: pay
       };
       if (sec) { order.sectionId = sec.id; order.packageId = spk.id; order.sectionName = sec.name; }
+      if (prodKey) order.productKey = prodKey;
       if (pay === 'Wallet Pay') {
         u.balance = Math.round(((u.balance || 0) - price) * 100) / 100;
         u.transactions = u.transactions || [];
@@ -1584,7 +1602,8 @@ async function handleApi(req, res, pathname) {
       if (!p) return sendJson(res, 400, { error: 'প্রোডাক্ট পাওয়া যায়নি' });
       const patch = (body.patch && typeof body.patch === 'object') ? body.patch : {};
       const cur = Object.assign({}, (config.prod || {})[p.key]);
-      ['name', 'title', 'pill', 'packages', 'rules'].forEach(function (f) {
+      if ('orderOn' in patch && patch.orderOn !== null && typeof patch.orderOn !== 'boolean') return sendJson(res, 400, { error: 'Order ON/OFF ঠিক নেই' });
+      ['name', 'title', 'pill', 'packages', 'rules', 'orderOn'].forEach(function (f) {
         if (!(f in patch)) return;
         if (patch[f] === null || patch[f] === '') delete cur[f]; else cur[f] = patch[f];
       });
