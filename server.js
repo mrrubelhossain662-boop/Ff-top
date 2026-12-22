@@ -114,6 +114,22 @@ let cfgVersion = 0;
 
 const SAFE_FILE = /^[a-z0-9._-]+$/i;
 
+function sanitizeVideoLinks(list, i) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  list.slice(0, 4).forEach(function (v) {
+    const url = String((v && v.url) || v || '').trim().slice(0, 500);
+    if (!url) return;
+    let u;
+    try { u = new URL(url); } catch (e) { throw new Error('প্যাকেজ ' + (i + 1) + ': শুধু সঠিক YouTube link দেওয়া যাবে'); }
+    const host = u.hostname.toLowerCase();
+    if (u.protocol !== 'https:' || !(host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com'))) {
+      throw new Error('প্যাকেজ ' + (i + 1) + ': শুধু YouTube link দেওয়া যাবে (youtube.com / youtu.be)');
+    }
+    out.push({ title: String((v && v.title) || '').trim().slice(0, 80), url: u.href });
+  });
+  return out;
+}
 function sanitizePackages(list) {
   if (!Array.isArray(list)) throw new Error('প্যাকেজ লিস্ট ঠিক নেই');
   if (list.length < 1) throw new Error('কমপক্ষে ১টি প্যাকেজ রাখতে হবে');
@@ -134,6 +150,11 @@ function sanitizePackages(list) {
     seenPk[pid] = 1;
     const o = { id: pid, label: label, name: name, price: Math.round(price * 100) / 100 };
     if (p && typeof p.stockBox === 'boolean') o.stockBox = p.stockBox;
+    if (p && typeof p.videoOn === 'boolean') o.videoOn = p.videoOn;
+    const vbt = String((p && p.videoBtnTitle) || '').trim().slice(0, 60);
+    if (vbt) o.videoBtnTitle = vbt;
+    const vids = sanitizeVideoLinks(p && p.videoLinks, i);
+    if (vids.length) o.videoLinks = vids;
     return o;
   });
 }
@@ -823,6 +844,7 @@ function applyCustomSections(html, inj) {
       packages: x.packages.map(function (pk) {
         const on = pkgStockOn(x, pk);
         return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stockBox: on,
+          videoOn: !!pk.videoOn, videoBtnTitle: pk.videoBtnTitle || '', videoLinks: Array.isArray(pk.videoLinks) ? pk.videoLinks : [],
           stock: on ? stockCount(x.id, pk.id) : null };
       }), rules: x.rules };
   })).replace(/</g, '\\u003c') + ';');
@@ -1214,7 +1236,7 @@ function currentView() {
         delivery: x.delivery || 'manual', uidRequired: x.uidRequired === undefined ? x.delivery !== 'code' : !!x.uidRequired, rules: x.rules, enabled: x.enabled,
         packages: x.packages.map(function (pk) {
           const codes = stockBox(x.id, pk.id, false).slice();
-          return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stockBox: pkgStockOn(x, pk), stock: codes.length, stockCodes: codes };
+          return { id: pk.id, label: pk.label, name: pk.name, price: pk.price, stockBox: pkgStockOn(x, pk), stock: codes.length, stockCodes: codes, videoOn: !!pk.videoOn, videoBtnTitle: pk.videoBtnTitle || '', videoLinks: Array.isArray(pk.videoLinks) ? pk.videoLinks : [] };
         }) };
     }),
     headings: effectiveHeadings(),

@@ -705,6 +705,27 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .cd-card{padding:14px 16px;border-radius:18px;background:#fff;border:1px solid var(--bd);box-shadow:0 8px 22px -14px rgba(20,40,90,.3)}
 .cd-card b{display:block;font-size:15px;font-weight:800}
 .cd-card code{display:block;margin-top:6px;font-size:14px;font-weight:700;letter-spacing:.5px;color:var(--v);word-break:break-all}
+.cd-codebox{display:flex;align-items:center;gap:10px;margin-top:10px;padding:12px;border:1.5px dashed #93c5fd;border-radius:14px;background:#eff6ff}
+.cd-codebox code{flex:1;min-width:0;margin-top:0;font-size:16px}
+.cd-copy{flex-shrink:0;border:0;border-radius:99px;padding:10px 16px;background:var(--g);color:#fff;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px -8px rgba(37,99,235,.8)}
+.cd-copy:active{transform:scale(.96)}
+.pk-wrap{display:flex;flex-direction:column;gap:8px}
+.pk-wrap .pk{flex:1;width:100%}
+.pk-video{border:0;border-radius:12px;padding:9px 10px;background:linear-gradient(135deg,#dc2626,#f97316);color:#fff;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px -10px rgba(220,38,38,.9)}
+.pk-video:active{transform:scale(.97)}
+.vpop{position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.55)}
+.vpop.show{display:flex}
+.vpop-card{width:100%;max-width:420px;border-radius:24px;background:#fff;padding:20px;box-shadow:0 24px 60px -20px rgba(0,0,0,.5);animation:ucUp .25s ease}
+.vpop-hd{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.vpop-hd b{flex:1;font-size:18px;font-weight:800}
+.vpop-x{border:0;width:36px;height:36px;border-radius:50%;background:#eef2ff;font-size:18px;font-weight:800;cursor:pointer}
+.vpop-list{display:grid;gap:10px}
+.vpop-btn{display:flex;align-items:center;gap:10px;padding:15px 16px;border-radius:16px;color:#fff;font-weight:800;font-size:15px;text-decoration:none}
+.vpop-btn:nth-child(1){background:linear-gradient(135deg,#16a34a,#22c55e)}
+.vpop-btn:nth-child(2){background:linear-gradient(135deg,#dc2626,#ef4444)}
+.vpop-btn:nth-child(3){background:linear-gradient(135deg,#7c3aed,#a855f7)}
+.vpop-btn:nth-child(4){background:linear-gradient(135deg,#0284c7,#38bdf8)}
+.vpop-btn:active{transform:scale(.98)}
 .cd-empty{display:flex;flex-direction:column;align-items:center;text-align:center;margin-top:16px;padding:40px 20px;border-radius:30px;background:#fff;border:1px solid var(--bd);box-shadow:0 8px 22px -14px rgba(20,40,90,.25)}
 .cd-empty h3{font-size:20px;font-weight:600;color:#2b3345}
 .cd-empty .cd-order{display:inline-flex;align-items:center;justify-content:center;margin-top:22px;padding:14px 34px;border-radius:99px;background:var(--g);color:#fff;font-size:17px;font-weight:700;letter-spacing:.3px;box-shadow:0 10px 22px -10px rgba(37,99,235,.85)}
@@ -1513,6 +1534,10 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
   </section>
 </main>
 
+<div class="vpop" id="vpop" aria-hidden="true"><div class="vpop-card" role="dialog" aria-modal="true">
+  <div class="vpop-hd"><b id="vpopTitle">টপ আপ ভিডিও সেটআপ</b><button type="button" class="vpop-x" id="vpopX" aria-label="Close">✕</button></div>
+  <div class="vpop-list" id="vpopList"></div>
+</div></div>
 <!-- MY ORDERS PAGE -->
 <main class="wrap" id="customView" hidden>
   <button class="pv-back" type="button" id="csBack"><svg class="i"><use href="#arr"/></svg>Back</button>
@@ -2971,7 +2996,14 @@ setInterval(fetchFreshAccountConfig, 15000);
     empty.style.display=codes.length?'none':'flex';
     codes.forEach(function(c){
       var d=document.createElement('div'); d.className='cd-card';
-      d.innerHTML='<b>'+esc(c.title)+'</b><code>'+esc(c.code)+'</code>';
+      d.innerHTML='<b>'+esc(c.title)+'</b><div class="cd-codebox"><code>'+esc(c.code)+'</code><button type="button" class="cd-copy">📋 Copy</button></div>';
+      var btn=d.querySelector('.cd-copy');
+      btn.onclick=function(){
+        var v=String(c.code||''),old=btn.textContent;
+        function done(){btn.textContent='✓ Copied';var t=document.getElementById('toast');if(t){t.textContent='Code কপি হয়েছে';t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2000)}setTimeout(function(){btn.textContent=old},2000)}
+        function fb(){var ta=document.createElement('textarea');ta.value=v;ta.style.cssText='position:fixed;opacity:0;top:0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy')}catch(e){}document.body.removeChild(ta);done()}
+        if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(v).then(done,fb)}else fb();
+      };
       list.appendChild(d);
     });
   };
@@ -3556,9 +3588,21 @@ setInterval(fetchFreshAccountConfig, 15000);
     document.getElementById('csTitle').textContent=x.title||x.name;
     document.getElementById('csPill').textContent=x.pill||'';
     var g=document.getElementById('csPkGrid');
-    g.innerHTML=x.packages.map(function(p){
+    function ytOk(u){try{var a=new URL(u);var h=a.hostname.toLowerCase();return a.protocol==='https:'&&(h==='youtu.be'||h==='youtube.com'||h.slice(-12)==='.youtube.com')}catch(e){return false}}
+    g.innerHTML=x.packages.map(function(p,pi){
       var out=(!!p.stockBox&&!(p.stock>0));
-      return '<button type="button" class="pk" data-id="'+esc(p.id||'')+'" data-name="'+esc(p.name)+'" data-price="'+esc(p.price)+'" data-stock="'+(p.stock==null?'':p.stock)+'"'+(out?' disabled style="opacity:.45"':'')+'><span>'+esc(p.label)+(p.stockBox?'<br><small>'+(out?'Stock শেষ':'Stock: '+p.stock)+'</small>':'')+'</span><b>BDT '+esc(p.price)+'</b></button>'}).join('');
+      var vids=(p.videoOn&&Array.isArray(p.videoLinks))?p.videoLinks.filter(function(v){return v&&ytOk(v.url)}).slice(0,4):[];
+      return '<div class="pk-wrap"><button type="button" class="pk" data-id="'+esc(p.id||'')+'" data-name="'+esc(p.name)+'" data-price="'+esc(p.price)+'" data-stock="'+(p.stock==null?'':p.stock)+'"'+(out?' disabled style="opacity:.45"':'')+'><span>'+esc(p.label)+(p.stockBox?'<br><small>'+(out?'Stock শেষ':'Stock: '+p.stock)+'</small>':'')+'</span><b>BDT '+esc(p.price)+'</b></button>'
+        +(vids.length?'<button type="button" class="pk-video" data-vp="'+pi+'">▶ '+esc(p.videoBtnTitle||'টপ আপ ভিডিও সেটআপ')+'</button>':'')+'</div>'}).join('');
+    g.querySelectorAll('.pk-video').forEach(function(b){b.onclick=function(){
+      var p=x.packages[+b.dataset.vp];if(!p)return;
+      var vids=(Array.isArray(p.videoLinks)?p.videoLinks:[]).filter(function(v){return v&&ytOk(v.url)}).slice(0,4);
+      if(!vids.length){toast('Video link এখনো বসানো হয়নি');return}
+      document.getElementById('vpopTitle').textContent=p.videoBtnTitle||'টপ আপ ভিডিও সেটআপ';
+      document.getElementById('vpopList').innerHTML=vids.map(function(v,i){
+        return '<a class="vpop-btn" href="'+esc(v.url)+'" target="_blank" rel="noopener noreferrer"><span>▶</span><span>'+esc(v.title||('Video '+(i+1)))+'</span></a>'}).join('');
+      var pop=document.getElementById('vpop');pop.classList.add('show');pop.setAttribute('aria-hidden','false');
+    }});
     g.querySelectorAll('.pk').forEach(function(b){b.onclick=function(){
       g.querySelectorAll('.pk').forEach(function(y){y.classList.remove('on')});
       b.classList.add('on');sel.name=b.dataset.name;sel.price=+b.dataset.price;sel.packageId=b.dataset.id;sel.stock=b.dataset.stock===''?null:+b.dataset.stock;upd();
@@ -3586,6 +3630,10 @@ setInterval(fetchFreshAccountConfig, 15000);
     a.addEventListener('click',function(e){e.preventDefault();location.hash=a.getAttribute('data-open');});
   });
   document.getElementById('csBack').onclick=function(){if(history.length>1){history.back();}else{location.hash='';}};
+  (function(){var pop=document.getElementById('vpop');function close(){pop.classList.remove('show');pop.setAttribute('aria-hidden','true')}
+    document.getElementById('vpopX').onclick=close;
+    pop.addEventListener('click',function(e){if(e.target===pop)close()});
+  })();
   document.querySelectorAll('#csPo .po').forEach(function(b){b.onclick=function(){
     document.querySelectorAll('#csPo .po').forEach(function(y){y.classList.remove('on')});
     b.classList.add('on');sel.pay=b.dataset.pay;
