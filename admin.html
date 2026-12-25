@@ -1243,6 +1243,7 @@ function renderSupplier(root){
     +'<label class="lb">Auto Top-Up</label><select class="inp" id="spEnabled"><option value="0">OFF</option><option value="1">ON</option></select>'
     +'<label class="lb" style="margin-top:12px">ucghor Session Cookie</label>'
     +'<input class="inp" id="spSession" type="password" autocomplete="off" placeholder="নতুন session বসাতে এখানে paste করুন (খালি রাখলে আগেরটাই থাকবে)">'
+    +'<div id="spSessionWarn" style="margin-top:8px;color:#dc2626;font-weight:600"></div>'
     +'<label class="lb" style="margin-top:12px">সর্বনিম্ন লাভ (৳) — এর কম হলে auto কিনবে না</label>'
     +'<input class="inp" id="spMin" type="number" min="5" step="1">'
     +'<label class="lb" style="margin-top:12px">ucghor Wallet Balance (৳, নিজে লিখুন — খালি রাখলে check হবে না)</label>'
@@ -1288,6 +1289,11 @@ function renderSupplier(root){
     }).catch(function(e){$('#spStatus').textContent=e.message});
   }
   $('#spSave').onclick=function(){
+    var raw=$('#spSession').value||'';
+    if(raw.trim()){
+      var valid=/[A-Za-z0-9!#$%&'*+\-.^_`|~]+\s*=\s*"?[A-Za-z0-9\-._~%+\/:]+={0,2}"?/.test(raw);
+      if(!valid){$('#spSessionWarn').textContent='❌ এটা cookie না — বাংলা/অন্য লেখা paste হয়েছে। ucghor profile পেজে Cookie Copy bookmark চালিয়ে cookie copy করে এখানে paste করুন।';toast('এটা cookie না — আবার copy করুন','bad');return;}
+      $('#spSessionWarn').textContent=/[^\x00-\x7F]/.test(raw)?'⚠️ Paste-এ বাংলা/অন্য লেখা ছিল — শুধু cookie অংশটাই save হবে।':'';}
     var btn=this;btn.disabled=true;
     api('/api/admin/supplier',{enabled:$('#spEnabled').value==='1',session:$('#spSession').value,minProfit:Number($('#spMin').value),walletBalance:$('#spWallet').value===''?'':Number($('#spWallet').value)})
       .then(function(r){toast(r&&r.sessionWarning?r.sessionWarning:'Auto Top-Up saved',r&&r.sessionWarning?'bad':'ok');$('#spSession').value='';load();})

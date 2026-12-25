@@ -681,18 +681,28 @@ function supplierDb() {
 // string, a "Cookie: ..." header, or one cookie per line. Passwords/PIN/OTP
 // are never collected here — only the session cookie he pastes himself.
 function normalizeSessionCookie(raw) {
-  let v = String(raw || '').trim();
-  v = v.replace(/^cookie\s*:\s*/i, '');
-  v = v.split(/\r?\n/).map(function (x) { return x.trim().replace(/;$/, ''); }).filter(function (x) { return x.indexOf('=') > 0; }).join('; ');
-  v = v.replace(/;\s*;/g, '; ').replace(/^["']|["']$/g, '').trim();
-  return v.slice(0, 8000);
+  // Keep ONLY valid ASCII name=value cookie pairs. Bengali/other non-ASCII
+  // text pasted by mistake must never reach an HTTP header (fetch throws
+  // "Cannot convert argument to a ByteString ... value > 255").
+  const v = String(raw || '').replace(/^cookie\s*:\s*/i, '');
+  const pairs = {};
+  const order = [];
+  v.split(/[;\r\n]+/).forEach(function (part) {
+    const m = String(part).match(/([A-Za-z0-9!#$%&'*+\-.^_`|~]+)\s*=\s*"?([A-Za-z0-9\-._~%+\/:]+={0,2})"?/);
+    if (!m) return;
+    const name = m[1], value = m[2];
+    if (!/^[\x21-\x7E]+$/.test(name + '=' + value)) return;
+    if (!Object.prototype.hasOwnProperty.call(pairs, name)) order.push(name);
+    pairs[name] = value;
+  });
+  return order.map(function (n) { return n + '=' + pairs[n]; }).join('; ').slice(0, 8000);
 }
 function supplierSettings() {
   const s = supplierDb();
   return {
     enabled: s.enabled === true,
     hasSession: !!s.sessionEnc,
-    cookie: decryptSecret(s.sessionEnc),
+    cookie: normalizeSessionCookie(decryptSecret(s.sessionEnc)),
     minProfit: Math.max(SUPPLIER_PROFIT, Number.isFinite(Number(s.minProfit)) ? Number(s.minProfit) : SUPPLIER_PROFIT),
     walletBalance: Number.isFinite(Number(s.walletBalance)) ? Number(s.walletBalance) : null,
     mapping: (s.mapping && typeof s.mapping === 'object') ? s.mapping : {}
@@ -1022,6 +1032,7 @@ function cancelOrderRefund(u, order, reason) {
 }
 async function ucghorFetch(pathname, cookie, opts) {
   opts = opts || {};
+  cookie = normalizeSessionCookie(cookie);
   const r = await fetch(UCGHOR_BASE + pathname, {
     method: opts.method || 'GET',
     headers: Object.assign({ 'User-Agent': 'Mozilla/5.0 BD-Rubel-TopUp', 'Accept': 'text/html,application/json', 'Cookie': cookie }, opts.headers || {}),
@@ -2184,7 +2195,7 @@ async function handleApi(req, res, pathname) {
           // document.cookie cannot read HttpOnly cookies, so a phone-copied
           // cookie may miss the real session cookie. Warn, never block.
           if (!/(^|;\s*)[^=;]*session[^=;]*=/i.test(cleanSession)) sessionWarning = '⚠️ Paste করা cookie-তে session cookie দেখা যাচ্ছে না — Test Session করে দেখুন; fail হলে PC browser থেকে cookie লাগবে (HttpOnly হতে পারে)';
-        } else sessionWarning = '⚠️ Paste করা লেখায় cookie পাওয়া যায়নি — আবার copy করে paste করুন';
+        } else sessionWarning = '❌ এটা cookie না — বাংলা/অন্য লেখা paste হয়েছে, session save হয়নি। ucghor profile পেজে Cookie Copy bookmark চালিয়ে cookie copy করে আবার paste করুন';
       }
       if (body.clearSession === true) delete s.sessionEnc;
       if (body.mapping && typeof body.mapping === 'object') {
