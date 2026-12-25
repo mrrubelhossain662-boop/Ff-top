@@ -387,8 +387,7 @@ var SECTIONS=[
   {id:'headings',title:'Heading / Group',icon:'menu',render:renderHeadings},
   {id:'users',title:'All Users / Balance',icon:'grp',render:renderUsers},
   {id:'orders',title:'Orders',icon:'okc',render:renderOrders},
-  {id:'autopay',title:'Auto Payment (bKash/Nagad)',icon:'okc',render:renderAutoPay},
-  {id:'supplier',title:'Auto Top-Up (ucghor)',icon:'okc',render:renderSupplier}
+  {id:'autopay',title:'Auto Payment (bKash/Nagad)',icon:'okc',render:renderAutoPay}
 ];
 
 function openMenu(){
@@ -1220,107 +1219,6 @@ function renderAutoPay(root){
   load();
 }
 
-function renderSupplier(root){
-  var wrap=document.createElement('div');wrap.className='u-wrap';root.appendChild(wrap);
-  wrap.innerHTML='<div class="card" style="padding:18px">'
-    +'<b style="font-size:17px">⚡ Auto Top-Up — ucghor.com</b>'
-    +'<p style="opacity:.85;margin:8px 0 12px">প্রতিটা প্যাকেজের বিক্রির দাম = ucghor খরচ + <b>৳৫ লাভ</b>। কাস্টমার অর্ডার করলে সিস্টেম UID নিয়ে ucghor wallet থেকে কিনে ডেলিভারি করবে। <b>লাভ ৳৫-এর কম হলে auto কিনবে না</b> — অর্ডার Pending থাকবে, manual Approve/Cancel করতে পারবেন। PIN/OTP কখনো লাগবে না, বসাবেন না।</p>'
-    +'<p style="opacity:.85;margin:0 0 12px"><b>আপনার কাজ:</b> ১) ucghor.com-এ নিজের Google দিয়ে login করুন ২) browser থেকে session cookie কপি করে নিচে বসান ৩) ON করে Save, তারপর Test + Wallet Sync করুন। এরপর ইউজার Add Money করলে ucghor payment system খুলবে, আসল টাকা আপনার ucghor wallet-এ যোগ হবে, balance বাড়া দেখলেই সেই ইউজারের প্রোফাইলে auto credit হবে (সবার balance আলাদা)। Auto যাচাই না হলে নিচে Deposit থেকে Approve করুন। PIN/OTP সিস্টেম কখনো নেয় না।</p>'
-    +'<div id="spStatus" style="margin-bottom:12px">লোড হচ্ছে…</div>'
-    +'<div style="border:2px solid #2563eb;border-radius:12px;padding:14px;margin-bottom:14px">'
-    +'<b style="font-size:16px">📱 ফোন থেকে ucghor Login + Session বসানো</b>'
-    +'<p style="opacity:.9;margin:8px 0"><b>ধাপ ১:</b> নিচের বাটনে চাপ দিন, নতুন ট্যাবে ucghor খুলবে। <b>Continue with Google</b> দিয়ে নিজের অ্যাকাউন্টে login করুন (profile পেজ দেখা গেলে login হয়েছে)।</p>'
-    +'<button type="button" class="btn" id="spLogin" style="width:100%;background:linear-gradient(135deg,#2563eb,#1d4ed8)">🔐 ucghor Login খুলুন (নতুন ট্যাব)</button>'
-    +'<p style="opacity:.9;margin:12px 0 8px"><b>ধাপ ২:</b> নিচের বাটনে চাপ দিয়ে Cookie Copy Script-টা কপি করুন। তারপর Chrome-এ যেকোনো পেজে <b>⋮ মেনু → ☆ (bookmark)</b> দিয়ে bookmark বানান, <b>Edit</b> করে নাম দিন <b>Cookie Copy</b> আর URL-এর জায়গায় কপি করা script-টা paste করে Save করুন।</p>'
-    +'<button type="button" class="btn" id="spCopyScript" style="width:100%;background:linear-gradient(135deg,#7c3aed,#6d28d9)">📋 Cookie Copy Script কপি করুন</button>'
-    +'<textarea class="inp" id="spScript" readonly rows="3" style="margin-top:10px;font-size:11px" placeholder="Script লোড হচ্ছে…"></textarea>'
-    +'<p style="opacity:.9;margin:12px 0 0"><b>ধাপ ৩:</b> ucghor-এর profile পেজে থাকা অবস্থায় উপরের address bar-এ চাপ দিয়ে <b>Cookie Copy</b> লিখুন, নিচে আসা bookmark-টায় চাপ দিন। “Cookie copy হয়েছে” লেখা আসলে এই Admin পেজে ফিরে আসুন।<br>'
-    +'<b>ধাপ ৪:</b> নিচের <b>ucghor Session Cookie</b> ঘরে লম্বা চাপ দিয়ে <b>Paste</b> করুন → Auto Top-Up <b>ON</b> করুন → <b>Save</b> → <b>Test Session</b> চাপুন। ✅ আসলে হয়ে গেছে, তারপর <b>Wallet Sync</b> করুন।</p>'
-    +'<p style="opacity:.85;margin:10px 0 0">🔒 এই script শুধু cookie কপি করে, কোথাও পাঠায় না। Cookie চ্যাটে বা কাউকে পাঠাবেন না — শুধু এই Admin ঘরেই paste করবেন। <b>খেয়াল:</b> ucghor-এর session cookie যদি HttpOnly হয়, ফোনের script সেটা পড়তে পারবে না — তখন Test fail করবে এবং PC-র browser থেকে cookie এনে বসাতে হবে।</p>'
-    +'</div>'
-    +'<div id="spWalletBox" style="margin-bottom:12px"></div>'
-    +'<button type="button" class="btn" id="spWalletSync" style="margin-bottom:12px;width:100%;background:linear-gradient(135deg,#059669,#047857)">ucghor Wallet Balance Sync করুন</button>'
-    +'<label class="lb">Auto Top-Up</label><select class="inp" id="spEnabled"><option value="0">OFF</option><option value="1">ON</option></select>'
-    +'<label class="lb" style="margin-top:12px">ucghor Session Cookie</label>'
-    +'<input class="inp" id="spSession" type="password" autocomplete="off" placeholder="নতুন session বসাতে এখানে paste করুন (খালি রাখলে আগেরটাই থাকবে)">'
-    +'<div id="spSessionWarn" style="margin-top:8px;color:#dc2626;font-weight:600"></div>'
-    +'<label class="lb" style="margin-top:12px">সর্বনিম্ন লাভ (৳) — এর কম হলে auto কিনবে না</label>'
-    +'<input class="inp" id="spMin" type="number" min="5" step="1">'
-    +'<label class="lb" style="margin-top:12px">ucghor Wallet Balance (৳, নিজে লিখুন — খালি রাখলে check হবে না)</label>'
-    +'<input class="inp" id="spWallet" type="number" min="0" step="1">'
-    +'<button type="button" class="btn" id="spSave" style="margin-top:16px;width:100%">Save Auto Top-Up</button>'
-    +'<button type="button" class="btn" id="spTest" style="margin-top:10px;width:100%;background:linear-gradient(135deg,#2563eb,#1d4ed8)">Test Session (টাকা খরচ হবে না)</button>'
-    +'<div id="spTestOut" style="margin-top:10px"></div>'
-    +'<b style="display:block;margin:18px 0 8px">💵 Deposit (ucghor payment → ইউজার প্রোফাইল)</b><div id="spDeposits">লোড হচ্ছে…</div>'
-    +'<b style="display:block;margin:18px 0 8px">প্যাকেজ Mapping ও লাভ</b><div id="spRows">লোড হচ্ছে…</div>'
-    +'</div>';
-  function load(){
-    api('/api/admin/supplier').then(function(r){
-      $('#spEnabled').value=r.enabled?'1':'0';$('#spMin').value=r.minProfit;
-      $('#spWallet').value=r.walletBalance==null?'':r.walletBalance;
-      $('#spStatus').innerHTML=r.enabled&&r.hasSession?'✅ <b>ON</b> — session বসানো আছে':(r.hasSession?'⚠️ Session আছে, কিন্তু OFF':'⚠️ Session এখনও বসানো হয়নি');
-      var h='<div style="overflow:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><tr><th align="left">প্যাকেজ</th><th>বিক্রি</th><th>ucghor খরচ</th><th>লাভ</th><th>অবস্থা</th></tr>';
-      (r.rows||[]).forEach(function(x){
-        var col=x.profit==null?'#888':(x.profit>=r.minProfit?'#16a34a':'#dc2626');
-        h+='<tr style="border-top:1px solid #ddd"><td>'+esc(x.productKey)+' · '+esc(x.package)+(x.customSection?' <small>('+esc(x.customSection)+')</small>':'')+'</td><td align="center">৳'+esc(x.sell)+'</td><td align="center">'+(x.cost==null?'—':'৳'+esc(x.cost))+'</td><td align="center" style="color:'+col+'"><b>'+(x.profit==null?'ucghor-এ নেই':'৳'+esc(x.profit))+'</b></td>'
-          +'<td align="center"><button type="button" class="btn sm spPkgState" data-k="'+esc(x.productKey)+'" data-p="'+esc(x.package)+'" data-on="'+(x.on?'0':'1')+'" style="background:'+(x.on?'linear-gradient(135deg,#16a34a,#15803d)':'linear-gradient(135deg,#6b7280,#4b5563)')+'">'+(x.on?'✅ ON':'⛔ OFF')+'</button></td></tr>';
-      });
-      $('#spRows').innerHTML=h+'</table></div><p style="opacity:.8;margin-top:8px">ucghor-এ যে প্যাকেজ আছে শুধু সেটাই ON থাকে, বিক্রির দাম = ucghor খরচ + ৳৫। ucghor-এ নেই এমন প্যাকেজ OFF — ইউজার দেখবে না, অর্ডারও করতে পারবে না। দরকার হলে এখান থেকে ON/OFF বদলাতে পারবেন।</p>';
-      document.querySelectorAll('.spPkgState').forEach(function(b){b.onclick=function(){b.disabled=true;api('/api/admin/supplier/package-state',{productKey:b.getAttribute('data-k'),package:b.getAttribute('data-p'),on:b.getAttribute('data-on')==='1'}).then(function(){toast('প্যাকেজ '+(b.getAttribute('data-on')==='1'?'ON':'OFF'),'ok');load();}).catch(function(e){toast(e.message,'bad');b.disabled=false});};});
-      var dh='';
-      (r.deposits||[]).forEach(function(d){
-        dh+='<div style="border-top:1px solid #ddd;padding:8px 0"><b>৳'+esc(d.amount)+'</b> · '+esc(d.userName||d.userEmail||d.userId)+' · <b>'+esc(d.uiStatus||d.status)+'</b> ('+esc(d.status)+(d.amountAutoFilled?' · amount auto-filled':(d.fallback?' · fallback page':''))+') <small>'+esc(d.id)+' · '+esc(d.createdAt||'')+'</small>'
-          +((d.log&&d.log[0])?'<br><small>'+esc(d.log[0].msg)+'</small>':'')
-          +(d.status==='pending'||d.status==='expired'?' <button type="button" class="btn sm spDepOk" data-id="'+esc(d.id)+'" style="background:linear-gradient(135deg,#16a34a,#15803d)">✓ Approve (credit)</button> <button type="button" class="btn sm spDepNo" data-id="'+esc(d.id)+'" style="background:linear-gradient(135deg,#dc2626,#b91c1c)">Reject</button>':'')
-          +'</div>';
-      });
-      $('#spDeposits').innerHTML=dh||'<p style="opacity:.8">এখনো কোনো deposit নেই। ইউজার Add Money করলে ucghor payment system খুলবে, টাকা ucghor wallet-এ যোগ হলেই ইউজারের প্রোফাইলে auto credit হবে। Auto যাচাই না হলে এখান থেকে Approve করুন।</p>';
-      document.querySelectorAll('.spDepOk').forEach(function(b){b.onclick=function(){b.disabled=true;api('/api/admin/supplier/deposit-action',{id:b.getAttribute('data-id'),action:'approve'}).then(function(){toast('Deposit credit হয়েছে','ok');load();}).catch(function(e){toast(e.message,'bad');b.disabled=false});};});
-      document.querySelectorAll('.spDepNo').forEach(function(b){b.onclick=function(){b.disabled=true;api('/api/admin/supplier/deposit-action',{id:b.getAttribute('data-id'),action:'reject'}).then(function(){toast('Deposit reject','ok');load();}).catch(function(e){toast(e.message,'bad');b.disabled=false});};});
-      var w=r.wallet||{pending:[],pendingTotal:0,log:[]};
-      var wh='<b>💰 ucghor Wallet:</b> '+(w.balance==null?'balance জানা নেই (Sync করুন বা নিচে লিখুন)':'৳'+esc(w.balance))+(w.syncedAt?' <small>(sync: '+esc(w.syncedAt)+')</small>':'')
-        +'<br><b>Wallet-এ অ্যাড বাকি (Pending): ৳'+esc(w.pendingTotal||0)+'</b>';
-      (w.pending||[]).forEach(function(x){
-        wh+='<div style="border-top:1px solid #ddd;padding:8px 0">৳'+esc(x.amount)+' · '+esc(x.source||'')+' · '+esc(x.ref||'')+'<br><small>'+esc(x.msg||'')+'</small> <button type="button" class="btn sm spDone" data-id="'+esc(x.id)+'" style="background:linear-gradient(135deg,#16a34a,#15803d)">✓ Wallet-এ অ্যাড করেছি (Done)</button></div>';
-      });
-      (w.log||[]).slice(0,5).forEach(function(x){wh+='<div><small style="opacity:.75">'+esc(x.at)+' · '+esc(x.msg)+'</small></div>'});
-      $('#spWalletBox').innerHTML=wh;
-      document.querySelectorAll('.spDone').forEach(function(b){b.onclick=function(){b.disabled=true;api('/api/admin/supplier/wallet-done',{id:b.getAttribute('data-id')}).then(function(){toast('Wallet pending Done','ok');load();}).catch(function(e){toast(e.message,'bad');b.disabled=false});};});
-    }).catch(function(e){$('#spStatus').textContent=e.message});
-  }
-  $('#spSave').onclick=function(){
-    var raw=$('#spSession').value||'';
-    if(raw.trim()){
-      var valid=/[A-Za-z0-9!#$%&'*+\-.^_`|~]+\s*=\s*"?[A-Za-z0-9\-._~%+\/:]+={0,2}"?/.test(raw);
-      if(!valid){$('#spSessionWarn').textContent='❌ এটা cookie না — বাংলা/অন্য লেখা paste হয়েছে। ucghor profile পেজে Cookie Copy bookmark চালিয়ে cookie copy করে এখানে paste করুন।';toast('এটা cookie না — আবার copy করুন','bad');return;}
-      $('#spSessionWarn').textContent=/[^\x00-\x7F]/.test(raw)?'⚠️ Paste-এ বাংলা/অন্য লেখা ছিল — শুধু cookie অংশটাই save হবে।':'';}
-    var btn=this;btn.disabled=true;
-    api('/api/admin/supplier',{enabled:$('#spEnabled').value==='1',session:$('#spSession').value,minProfit:Number($('#spMin').value),walletBalance:$('#spWallet').value===''?'':Number($('#spWallet').value)})
-      .then(function(r){toast(r&&r.sessionWarning?r.sessionWarning:'Auto Top-Up saved',r&&r.sessionWarning?'bad':'ok');$('#spSession').value='';load();})
-      .catch(function(e){toast(e.message,'bad')}).then(function(){btn.disabled=false});
-  };
-  $('#spWalletSync').onclick=function(){
-    var btn=this;btn.disabled=true;
-    api('/api/admin/supplier/wallet-sync',{}).then(function(r){toast(r.message||'Sync done',r.ok?'ok':'bad');load();})
-      .catch(function(e){toast(e.message,'bad')}).then(function(){btn.disabled=false});
-  };
-  $('#spTest').onclick=function(){
-    var btn=this;btn.disabled=true;$('#spTestOut').textContent='Test চলছে…';
-    api('/api/admin/supplier/test',{}).then(function(r){$('#spTestOut').innerHTML='<b>'+esc(r.message)+'</b>'})
-      .catch(function(e){$('#spTestOut').textContent=e.message}).then(function(){btn.disabled=false});
-  };
-  var spBm="javascript:(function(){var c=document.cookie;if(!c){alert('Cookie পাওয়া যায়নি — আগে ucghor-এ login করুন');return;}function done(){alert('Cookie copy হয়েছে! এখন Admin-এ গিয়ে session ঘরে paste করুন।');}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(c).then(done,function(){prompt('নিচের লেখাটা লম্বা চাপ দিয়ে copy করুন:',c);});}else{prompt('নিচের লেখাটা লম্বা চাপ দিয়ে copy করুন:',c);}})();";
-  $('#spScript').value=spBm;
-  $('#spLogin').onclick=function(){window.open('https://ucghor.com/login','_blank','noopener');};
-  $('#spCopyScript').onclick=function(){
-    var ta=$('#spScript');
-    function fallback(){ta.focus();ta.select();ta.setSelectionRange(0,ta.value.length);var ok=false;try{ok=document.execCommand('copy');}catch(e){}toast(ok?'Script কপি হয়েছে — এখন bookmark বানান':'Script-এর উপর লম্বা চাপ দিয়ে নিজে copy করুন',ok?'ok':'bad');}
-    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(spBm).then(function(){toast('Script কপি হয়েছে — এখন bookmark বানান','ok');},fallback);}
-    else fallback();
-  };
-  load();
-}
-
 function renderOrders(root){
   var wrap=document.createElement('div');wrap.className='u-wrap';root.appendChild(wrap);
   wrap.innerHTML='<div class="soon" id="oList">লোড হচ্ছে…</div>';
@@ -1333,11 +1231,9 @@ function renderOrders(root){
         c.innerHTML='<div class="u-info"><b>#'+esc(o.id)+' · '+esc(o.sectionName||o.productKey||'')+' · '+esc(o.package)+'</b>'
           +(o.playerId?'<small style="font-size:15px;color:#1d4ed8"><b>Player UID: '+esc(o.playerId)+'</b></small>':'')
           +'<small>'+esc(o.userName||'')+' · '+esc(o.userEmail||'')+'</small>'
-          +'<small>'+esc(o.date||'')+' · '+esc(o.pay||'')+(o.paymentStatus?' ('+esc(o.paymentStatus)+')':'')+' · ৳'+esc(o.price)+' · <b>'+esc(o.status)+(o.refunded?' · refund ৳'+esc(o.refundAmount||o.price):'')+'</b>'+(o.cancelReason?' · '+esc(o.cancelReason):'')
-          +(manual?' · Manual order':' · Code stock (auto)')+(o.hasReserved?' · Code reserved':'')+'</small>'
-          +(o.supplier?'<small>⚡ Auto: <b>'+esc(o.supplier.state||'')+'</b>'+(o.supplier.cost?' · cost ৳'+esc(o.supplier.cost)+' · profit ৳'+esc(o.supplier.profit):'')+((o.supplier.log&&o.supplier.log[0])?'<br>'+esc(o.supplier.log[0].msg):'')+'</small>':'')
-          +'</div>'
-          +(o.status==='Pending'&&manual?'<div class="u-ctl"><button type="button" class="btn sm rt" style="background:linear-gradient(135deg,#2563eb,#1d4ed8)">⚡ Auto Retry</button><button type="button" class="btn sm ap" style="background:linear-gradient(135deg,#16a34a,#15803d)">✓ Approve</button><button type="button" class="btn sm danger rj">✕ Cancel</button></div>'
+          +'<small>'+esc(o.date||'')+' · '+esc(o.pay||'')+(o.paymentStatus?' ('+esc(o.paymentStatus)+')':'')+' · ৳'+esc(o.price)+' · <b>'+esc(o.status)+'</b>'
+          +(manual?' · Manual order':' · Code stock (auto)')+(o.hasReserved?' · Code reserved':'')+'</small></div>'
+          +(o.status==='Pending'&&manual?'<div class="u-ctl"><button type="button" class="btn sm ap" style="background:linear-gradient(135deg,#16a34a,#15803d)">✓ Approve</button><button type="button" class="btn sm danger rj">✕ Cancel</button></div>'
             :(o.status==='Pending'?'<div class="u-ctl"><button type="button" class="btn sm danger rj">✕ Cancel</button></div>':''));
         var rj=$('.rj',c),ap=$('.ap',c);
         function act(a,btn){
@@ -1348,9 +1244,6 @@ function renderOrders(root){
           }).catch(function(e){toast(e.message,'bad');btn.disabled=false});
         }
         if(rj)rj.onclick=function(){act('cancel',this)};if(ap)ap.onclick=function(){act('approve',this)};
-        var rt=$('.rt',c);if(rt)rt.onclick=function(){var b=this;b.disabled=true;b.textContent='চলছে…';
-          api('/api/admin/supplier/retry',{userId:o.userId,orderId:o.id}).then(function(r){toast('Auto: '+((r.supplier&&r.supplier.state)||r.status),'ok');load();})
-          .catch(function(e){toast(e.message,'bad');b.disabled=false;b.textContent='⚡ Auto Retry'});};
         box.appendChild(c);
       });
     }).catch(function(e){$('#oList').innerHTML='<div class="soon">'+esc(e.message)+'</div>'});
