@@ -1225,7 +1225,7 @@ function renderSupplier(root){
   wrap.innerHTML='<div class="card" style="padding:18px">'
     +'<b style="font-size:17px">⚡ Auto Top-Up — ucghor.com</b>'
     +'<p style="opacity:.85;margin:8px 0 12px">প্রতিটা প্যাকেজের বিক্রির দাম = ucghor খরচ + <b>৳৫ লাভ</b>। কাস্টমার অর্ডার করলে সিস্টেম UID নিয়ে ucghor wallet থেকে কিনে ডেলিভারি করবে। <b>লাভ ৳৫-এর কম হলে auto কিনবে না</b> — অর্ডার Pending থাকবে, manual Approve/Cancel করতে পারবেন। PIN/OTP কখনো লাগবে না, বসাবেন না।</p>'
-    +'<p style="opacity:.85;margin:0 0 12px"><b>আপনার কাজ:</b> ১) ucghor.com-এ নিজের Google দিয়ে login করুন ২) কাস্টমার পেমেন্ট করলে সেই টাকা নিচে <b>ucghor Wallet-এ অ্যাড বাকি (Pending)</b> দেখাবে — ucghor-এ Add Money করে Done চাপুন (PIN লাগে বলে সিস্টেম নিজে পেমেন্ট করতে পারে না, PIN/OTP কখনো নেয় না) ৩) browser থেকে session cookie কপি করে নিচে বসান ৪) ON করে Save, তারপর Test করুন।</p>'
+    +'<p style="opacity:.85;margin:0 0 12px"><b>আপনার কাজ:</b> ১) ucghor.com-এ নিজের Google দিয়ে login করুন ২) browser থেকে session cookie কপি করে নিচে বসান ৩) ON করে Save, তারপর Test + Wallet Sync করুন। এরপর ইউজার Add Money করলে ucghor payment system খুলবে, আসল টাকা আপনার ucghor wallet-এ যোগ হবে, balance বাড়া দেখলেই সেই ইউজারের প্রোফাইলে auto credit হবে (সবার balance আলাদা)। Auto যাচাই না হলে নিচে Deposit থেকে Approve করুন। PIN/OTP সিস্টেম কখনো নেয় না।</p>'
     +'<div id="spStatus" style="margin-bottom:12px">লোড হচ্ছে…</div>'
     +'<div id="spWalletBox" style="margin-bottom:12px"></div>'
     +'<button type="button" class="btn" id="spWalletSync" style="margin-bottom:12px;width:100%;background:linear-gradient(135deg,#059669,#047857)">ucghor Wallet Balance Sync করুন</button>'
@@ -1239,6 +1239,7 @@ function renderSupplier(root){
     +'<button type="button" class="btn" id="spSave" style="margin-top:16px;width:100%">Save Auto Top-Up</button>'
     +'<button type="button" class="btn" id="spTest" style="margin-top:10px;width:100%;background:linear-gradient(135deg,#2563eb,#1d4ed8)">Test Session (টাকা খরচ হবে না)</button>'
     +'<div id="spTestOut" style="margin-top:10px"></div>'
+    +'<b style="display:block;margin:18px 0 8px">💵 Deposit (ucghor payment → ইউজার প্রোফাইল)</b><div id="spDeposits">লোড হচ্ছে…</div>'
     +'<b style="display:block;margin:18px 0 8px">প্যাকেজ Mapping ও লাভ</b><div id="spRows">লোড হচ্ছে…</div>'
     +'</div>';
   function load(){
@@ -1246,12 +1247,24 @@ function renderSupplier(root){
       $('#spEnabled').value=r.enabled?'1':'0';$('#spMin').value=r.minProfit;
       $('#spWallet').value=r.walletBalance==null?'':r.walletBalance;
       $('#spStatus').innerHTML=r.enabled&&r.hasSession?'✅ <b>ON</b> — session বসানো আছে':(r.hasSession?'⚠️ Session আছে, কিন্তু OFF':'⚠️ Session এখনও বসানো হয়নি');
-      var h='<div style="overflow:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><tr><th align="left">প্যাকেজ</th><th>বিক্রি</th><th>ucghor খরচ</th><th>লাভ</th></tr>';
+      var h='<div style="overflow:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><tr><th align="left">প্যাকেজ</th><th>বিক্রি</th><th>ucghor খরচ</th><th>লাভ</th><th>অবস্থা</th></tr>';
       (r.rows||[]).forEach(function(x){
         var col=x.profit==null?'#888':(x.profit>=r.minProfit?'#16a34a':'#dc2626');
-        h+='<tr style="border-top:1px solid #ddd"><td>'+esc(x.productKey)+' · '+esc(x.package)+'</td><td align="center">৳'+esc(x.sell)+'</td><td align="center">'+(x.cost==null?'—':'৳'+esc(x.cost))+'</td><td align="center" style="color:'+col+'"><b>'+(x.profit==null?'mapping নেই':'৳'+esc(x.profit))+'</b></td></tr>';
+        h+='<tr style="border-top:1px solid #ddd"><td>'+esc(x.productKey)+' · '+esc(x.package)+(x.customSection?' <small>('+esc(x.customSection)+')</small>':'')+'</td><td align="center">৳'+esc(x.sell)+'</td><td align="center">'+(x.cost==null?'—':'৳'+esc(x.cost))+'</td><td align="center" style="color:'+col+'"><b>'+(x.profit==null?'ucghor-এ নেই':'৳'+esc(x.profit))+'</b></td>'
+          +'<td align="center"><button type="button" class="btn sm spPkgState" data-k="'+esc(x.productKey)+'" data-p="'+esc(x.package)+'" data-on="'+(x.on?'0':'1')+'" style="background:'+(x.on?'linear-gradient(135deg,#16a34a,#15803d)':'linear-gradient(135deg,#6b7280,#4b5563)')+'">'+(x.on?'✅ ON':'⛔ OFF')+'</button></td></tr>';
       });
-      $('#spRows').innerHTML=h+'</table></div><p style="opacity:.8;margin-top:8px">বিক্রির দাম নিজে নিজে ucghor খরচ + ৳৫ হয়ে যায়। Mapping না থাকলে ওই প্যাকেজ auto হবে না।</p>';
+      $('#spRows').innerHTML=h+'</table></div><p style="opacity:.8;margin-top:8px">ucghor-এ যে প্যাকেজ আছে শুধু সেটাই ON থাকে, বিক্রির দাম = ucghor খরচ + ৳৫। ucghor-এ নেই এমন প্যাকেজ OFF — ইউজার দেখবে না, অর্ডারও করতে পারবে না। দরকার হলে এখান থেকে ON/OFF বদলাতে পারবেন।</p>';
+      document.querySelectorAll('.spPkgState').forEach(function(b){b.onclick=function(){b.disabled=true;api('/api/admin/supplier/package-state',{productKey:b.getAttribute('data-k'),package:b.getAttribute('data-p'),on:b.getAttribute('data-on')==='1'}).then(function(){toast('প্যাকেজ '+(b.getAttribute('data-on')==='1'?'ON':'OFF'),'ok');load();}).catch(function(e){toast(e.message,'bad');b.disabled=false});};});
+      var dh='';
+      (r.deposits||[]).forEach(function(d){
+        dh+='<div style="border-top:1px solid #ddd;padding:8px 0"><b>৳'+esc(d.amount)+'</b> · '+esc(d.userName||d.userEmail||d.userId)+' · <b>'+esc(d.status)+'</b> <small>'+esc(d.id)+' · '+esc(d.createdAt||'')+'</small>'
+          +((d.log&&d.log[0])?'<br><small>'+esc(d.log[0].msg)+'</small>':'')
+          +(d.status==='pending'||d.status==='expired'?' <button type="button" class="btn sm spDepOk" data-id="'+esc(d.id)+'" style="background:linear-gradient(135deg,#16a34a,#15803d)">✓ Approve (credit)</button> <button type="button" class="btn sm spDepNo" data-id="'+esc(d.id)+'" style="background:linear-gradient(135deg,#dc2626,#b91c1c)">Reject</button>':'')
+          +'</div>';
+      });
+      $('#spDeposits').innerHTML=dh||'<p style="opacity:.8">এখনো কোনো deposit নেই। ইউজার Add Money করলে ucghor payment system খুলবে, টাকা ucghor wallet-এ যোগ হলেই ইউজারের প্রোফাইলে auto credit হবে। Auto যাচাই না হলে এখান থেকে Approve করুন।</p>';
+      document.querySelectorAll('.spDepOk').forEach(function(b){b.onclick=function(){b.disabled=true;api('/api/admin/supplier/deposit-action',{id:b.getAttribute('data-id'),action:'approve'}).then(function(){toast('Deposit credit হয়েছে','ok');load();}).catch(function(e){toast(e.message,'bad');b.disabled=false});};});
+      document.querySelectorAll('.spDepNo').forEach(function(b){b.onclick=function(){b.disabled=true;api('/api/admin/supplier/deposit-action',{id:b.getAttribute('data-id'),action:'reject'}).then(function(){toast('Deposit reject','ok');load();}).catch(function(e){toast(e.message,'bad');b.disabled=false});};});
       var w=r.wallet||{pending:[],pendingTotal:0,log:[]};
       var wh='<b>💰 ucghor Wallet:</b> '+(w.balance==null?'balance জানা নেই (Sync করুন বা নিচে লিখুন)':'৳'+esc(w.balance))+(w.syncedAt?' <small>(sync: '+esc(w.syncedAt)+')</small>':'')
         +'<br><b>Wallet-এ অ্যাড বাকি (Pending): ৳'+esc(w.pendingTotal||0)+'</b>';

@@ -3677,24 +3677,40 @@ setInterval(fetchFreshAccountConfig, 15000);
 </script>
 
 <script>
-// RupantorPay auto payment (bKash + Nagad)
+// Deposit via ucghor payment system: payment page opens in a new tab, real
+// money lands in the owner ucghor wallet, then this page polls until the
+// same amount is credited to the user's profile here. No PIN/OTP here.
 (function(){
-  function toast(m){var t=document.getElementById('toast');if(!t)return;t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2600);}
+  function toast(m){var t=document.getElementById('toast');if(!t)return;t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},3600);}
+  function poll(id,tries){
+    if(tries>90)return;
+    setTimeout(function(){
+      fetch('/api/payment/deposit/status?id='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'})
+        .then(function(r){return r.json()}).then(function(j){
+          if(j.status==='completed'){toast(j.message||'✅ টাকা যোগ হয়েছে');setTimeout(function(){location.reload()},1200);return;}
+          if(j.status==='pending')poll(id,tries+1);
+          else toast(j.message||'যাচাই চলছে');
+        }).catch(function(){poll(id,tries+1);});
+    },10000);
+  }
   window.onAddMoney=function(d){
-    toast('bKash / Nagad payment page তৈরি হচ্ছে...');
-    fetch('/api/payment/add-money',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:d.amount})})
+    toast('Payment system খুলছে...');
+    var win=window.open('about:blank','_blank');
+    fetch('/api/payment/deposit/start',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:d.amount})})
       .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
       .then(function(x){
-        if(!x.ok){toast(x.j.error||'Auto payment চালু হয়নি');return;}
-        location.href=x.j.payment_url;
-      }).catch(function(){toast('নেটওয়ার্ক সমস্যা, আবার চেষ্টা করুন');});
+        if(!x.ok){if(win)win.close();toast(x.j.error||'Deposit চালু হয়নি');return;}
+        toast('ওই পেজে ৳'+x.j.amount+' পেমেন্ট করুন — যোগ হলেই এখানে balance যোগ হবে');
+        if(win)win.location.href=x.j.payment_url; else location.href=x.j.payment_url;
+        poll(x.j.depositId,0);
+      }).catch(function(){if(win)win.close();toast('নেটওয়ার্ক সমস্যা, আবার চেষ্টা করুন');});
   };
   fetch('/api/payment/config').then(function(r){return r.json()}).then(function(c){
-    if(c.autoPayment){
+    if(c.depositViaUcghor){
       var note=document.querySelector('.am-ok');
-      if(note)note.innerHTML='✅ bKash / Nagad auto payment — টাকা সরাসরি আপনার ওয়ালেটে যোগ হবে';
+      if(note)note.innerHTML='✅ Payment system খুলবে — টাকা যোগ হলেই আপনার ওয়ালেটে balance যোগ হবে';
       var att=document.querySelector('.am-att p');
-      if(att)att.textContent='bKash অথবা Nagad দিয়ে payment করুন। Payment শেষ হলে balance automatic যোগ হয়ে যাবে।';
+      if(att)att.textContent='bKash, Nagad অথবা Rocket দিয়ে payment করুন। Payment শেষ হলে balance automatic যোগ হয়ে যাবে। PIN/OTP শুধু payment পেজেই দেবেন, এখানে নয়।';
     }
   }).catch(function(){});
 })();
