@@ -1257,7 +1257,7 @@ function renderSupplier(root){
       document.querySelectorAll('.spPkgState').forEach(function(b){b.onclick=function(){b.disabled=true;api('/api/admin/supplier/package-state',{productKey:b.getAttribute('data-k'),package:b.getAttribute('data-p'),on:b.getAttribute('data-on')==='1'}).then(function(){toast('প্যাকেজ '+(b.getAttribute('data-on')==='1'?'ON':'OFF'),'ok');load();}).catch(function(e){toast(e.message,'bad');b.disabled=false});};});
       var dh='';
       (r.deposits||[]).forEach(function(d){
-        dh+='<div style="border-top:1px solid #ddd;padding:8px 0"><b>৳'+esc(d.amount)+'</b> · '+esc(d.userName||d.userEmail||d.userId)+' · <b>'+esc(d.status)+'</b> <small>'+esc(d.id)+' · '+esc(d.createdAt||'')+'</small>'
+        dh+='<div style="border-top:1px solid #ddd;padding:8px 0"><b>৳'+esc(d.amount)+'</b> · '+esc(d.userName||d.userEmail||d.userId)+' · <b>'+esc(d.uiStatus||d.status)+'</b> ('+esc(d.status)+(d.amountAutoFilled?' · amount auto-filled':(d.fallback?' · fallback page':''))+') <small>'+esc(d.id)+' · '+esc(d.createdAt||'')+'</small>'
           +((d.log&&d.log[0])?'<br><small>'+esc(d.log[0].msg)+'</small>':'')
           +(d.status==='pending'||d.status==='expired'?' <button type="button" class="btn sm spDepOk" data-id="'+esc(d.id)+'" style="background:linear-gradient(135deg,#16a34a,#15803d)">✓ Approve (credit)</button> <button type="button" class="btn sm spDepNo" data-id="'+esc(d.id)+'" style="background:linear-gradient(135deg,#dc2626,#b91c1c)">Reject</button>':'')
           +'</div>';
@@ -1307,7 +1307,7 @@ function renderOrders(root){
         c.innerHTML='<div class="u-info"><b>#'+esc(o.id)+' · '+esc(o.sectionName||o.productKey||'')+' · '+esc(o.package)+'</b>'
           +(o.playerId?'<small style="font-size:15px;color:#1d4ed8"><b>Player UID: '+esc(o.playerId)+'</b></small>':'')
           +'<small>'+esc(o.userName||'')+' · '+esc(o.userEmail||'')+'</small>'
-          +'<small>'+esc(o.date||'')+' · '+esc(o.pay||'')+(o.paymentStatus?' ('+esc(o.paymentStatus)+')':'')+' · ৳'+esc(o.price)+' · <b>'+esc(o.status)+'</b>'
+          +'<small>'+esc(o.date||'')+' · '+esc(o.pay||'')+(o.paymentStatus?' ('+esc(o.paymentStatus)+')':'')+' · ৳'+esc(o.price)+' · <b>'+esc(o.status)+(o.refunded?' · refund ৳'+esc(o.refundAmount||o.price):'')+'</b>'+(o.cancelReason?' · '+esc(o.cancelReason):'')
           +(manual?' · Manual order':' · Code stock (auto)')+(o.hasReserved?' · Code reserved':'')+'</small>'
           +(o.supplier?'<small>⚡ Auto: <b>'+esc(o.supplier.state||'')+'</b>'+(o.supplier.cost?' · cost ৳'+esc(o.supplier.cost)+' · profit ৳'+esc(o.supplier.profit):'')+((o.supplier.log&&o.supplier.log[0])?'<br>'+esc(o.supplier.log[0].msg):'')+'</small>':'')
           +'</div>'

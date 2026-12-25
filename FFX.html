@@ -2965,6 +2965,8 @@ setInterval(fetchFreshAccountConfig, 15000);
           '<div class="or-row">'+ICO.card+'<span>Total Price</span><b>৳'+price+'</b></div>'+
           (o.playerId?'<div class="or-row">'+ICO.user+'<span>Player ID</span><b>'+esc(o.playerId)+'</b></div>':'')+
           (o.code?'<div class="or-row">'+ICO.pkg+'<span>Code</span><b>'+esc(o.code)+'</b></div>':'')+
+          (cls==='cancelled'?'<div class="or-row">'+ICO.ref+'<span>Status</span><b>Cancelled'+(o.refunded?' — ৳'+Number(o.refundAmount||o.price||0).toFixed(2)+' refund হয়েছে':'')+'</b></div>':'')+
+          (o.cancelReason?'<div class="or-row">'+ICO.pkg+'<span>কারণ</span><b>'+esc(o.cancelReason)+'</b></div>':'')+
         '</div>';
       list.appendChild(c);
     });
@@ -3677,40 +3679,59 @@ setInterval(fetchFreshAccountConfig, 15000);
 </script>
 
 <script>
-// Deposit via ucghor payment system: payment page opens in a new tab, real
-// money lands in the owner ucghor wallet, then this page polls until the
-// same amount is credited to the user's profile here. No PIN/OTP here.
+// Deposit via ucghor payment system: amount selected here is auto-filled
+// into ucghor by the server tool; user only sees the payment page (number +
+// Transaction ID submit there). This page shows Pending -> Success (wallet
+// credited once) or Failed (money did not add on ucghor). No PIN/OTP here.
 (function(){
-  function toast(m){var t=document.getElementById('toast');if(!t)return;t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},3600);}
+  function toast(m){var t=document.getElementById('toast');if(!t)return;t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},5000);}
+  function box(){
+    var b=document.getElementById('depStatus');
+    if(!b){
+      b=document.createElement('div');b.id='depStatus';
+      b.style.cssText='margin-top:14px;padding:14px;border-radius:16px;font-size:14px;font-weight:700;line-height:1.6;display:none';
+      var host=document.querySelector('.am-box')||document.body;host.appendChild(b);
+    }
+    return b;
+  }
+  function show(ui,msg){
+    var b=box();b.style.display='block';b.textContent=msg;
+    b.style.background=ui==='success'?'#dcfce7':(ui==='failed'?'#fee2e2':'#fef3c7');
+    b.style.color=ui==='success'?'#166534':(ui==='failed'?'#991b1b':'#92400e');
+    b.style.border='1px solid '+(ui==='success'?'#86efac':(ui==='failed'?'#fca5a5':'#fcd34d'));
+  }
   function poll(id,tries){
-    if(tries>90)return;
+    if(tries>90){show('failed','❌ Failed — যাচাই শেষ হয়নি, টাকা কেটে থাকলে support-এ জানান');return;}
     setTimeout(function(){
       fetch('/api/payment/deposit/status?id='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'})
         .then(function(r){return r.json()}).then(function(j){
-          if(j.status==='completed'){toast(j.message||'✅ টাকা যোগ হয়েছে');setTimeout(function(){location.reload()},1200);return;}
-          if(j.status==='pending')poll(id,tries+1);
-          else toast(j.message||'যাচাই চলছে');
+          var ui=j.uiStatus||(j.status==='completed'?'success':(j.status==='pending'?'pending':'failed'));
+          show(ui,j.message||'');
+          if(ui==='success'){toast(j.message);setTimeout(function(){location.reload()},1500);return;}
+          if(ui==='pending')poll(id,tries+1);
+          else toast(j.message||'❌ Failed — টাকা যোগ হয়নি');
         }).catch(function(){poll(id,tries+1);});
-    },10000);
+    },8000);
   }
   window.onAddMoney=function(d){
-    toast('Payment system খুলছে...');
+    show('pending','⏳ Pending — Payment system খুলছে, ৳'+d.amount+' অটোমেটিক বসানো হচ্ছে...');
     var win=window.open('about:blank','_blank');
     fetch('/api/payment/deposit/start',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:d.amount})})
       .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
       .then(function(x){
-        if(!x.ok){if(win)win.close();toast(x.j.error||'Deposit চালু হয়নি');return;}
-        toast('ওই পেজে ৳'+x.j.amount+' পেমেন্ট করুন — যোগ হলেই এখানে balance যোগ হবে');
+        if(!x.ok){if(win)win.close();show('failed','❌ Failed — '+(x.j.error||'Deposit চালু হয়নি'));toast(x.j.error||'Deposit চালু হয়নি');return;}
+        show('pending',x.j.message||('⏳ Pending — ওই পেজে ৳'+x.j.amount+' পেমেন্ট করুন'));
+        toast(x.j.amountAutoFilled?'শুধু নাম্বার আর Transaction ID দিয়ে পেমেন্ট শেষ করুন':'ওই পেজে ৳'+x.j.amount+' বসিয়ে পেমেন্ট করুন');
         if(win)win.location.href=x.j.payment_url; else location.href=x.j.payment_url;
         poll(x.j.depositId,0);
-      }).catch(function(){if(win)win.close();toast('নেটওয়ার্ক সমস্যা, আবার চেষ্টা করুন');});
+      }).catch(function(){if(win)win.close();show('failed','❌ Failed — নেটওয়ার্ক সমস্যা, আবার চেষ্টা করুন');toast('নেটওয়ার্ক সমস্যা, আবার চেষ্টা করুন');});
   };
   fetch('/api/payment/config').then(function(r){return r.json()}).then(function(c){
     if(c.depositViaUcghor){
       var note=document.querySelector('.am-ok');
-      if(note)note.innerHTML='✅ Payment system খুলবে — টাকা যোগ হলেই আপনার ওয়ালেটে balance যোগ হবে';
+      if(note)note.innerHTML='✅ Amount অটোমেটিক বসবে — শুধু নাম্বার আর Transaction ID দিয়ে পেমেন্ট করুন';
       var att=document.querySelector('.am-att p');
-      if(att)att.textContent='bKash, Nagad অথবা Rocket দিয়ে payment করুন। Payment শেষ হলে balance automatic যোগ হয়ে যাবে। PIN/OTP শুধু payment পেজেই দেবেন, এখানে নয়।';
+      if(att)att.textContent='bKash, Nagad অথবা Rocket দিয়ে payment করুন। টাকা যোগ হলে এখানে Success দেখাবে ও balance যোগ হবে; যোগ না হলে Failed দেখাবে। PIN/OTP শুধু payment পেজেই দেবেন, এখানে নয়।';
     }
   }).catch(function(){});
 })();
