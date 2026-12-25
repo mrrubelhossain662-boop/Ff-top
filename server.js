@@ -677,6 +677,16 @@ function supplierDb() {
   if (!p.supplier || typeof p.supplier !== 'object') p.supplier = {};
   return p.supplier;
 }
+// Clean up whatever the owner pastes from his phone/PC browser: a raw cookie
+// string, a "Cookie: ..." header, or one cookie per line. Passwords/PIN/OTP
+// are never collected here — only the session cookie he pastes himself.
+function normalizeSessionCookie(raw) {
+  let v = String(raw || '').trim();
+  v = v.replace(/^cookie\s*:\s*/i, '');
+  v = v.split(/\r?\n/).map(function (x) { return x.trim().replace(/;$/, ''); }).filter(function (x) { return x.indexOf('=') > 0; }).join('; ');
+  v = v.replace(/;\s*;/g, '; ').replace(/^["']|["']$/g, '').trim();
+  return v.slice(0, 8000);
+}
 function supplierSettings() {
   const s = supplierDb();
   return {
@@ -2166,7 +2176,16 @@ async function handleApi(req, res, pathname) {
       if (Number.isFinite(Number(body.minProfit))) s.minProfit = Math.max(SUPPLIER_PROFIT, Number(body.minProfit));
       if (body.walletBalance === null || body.walletBalance === '') delete s.walletBalance;
       else if (Number.isFinite(Number(body.walletBalance))) { s.walletBalance = Number(body.walletBalance); s.depositWatermark = Number(body.walletBalance); }
-      if (typeof body.session === 'string' && body.session.trim()) s.sessionEnc = encryptSecret(body.session.trim().slice(0, 8000));
+      let sessionWarning = '';
+      if (typeof body.session === 'string' && body.session.trim()) {
+        const cleanSession = normalizeSessionCookie(body.session);
+        if (cleanSession) {
+          s.sessionEnc = encryptSecret(cleanSession);
+          // document.cookie cannot read HttpOnly cookies, so a phone-copied
+          // cookie may miss the real session cookie. Warn, never block.
+          if (!/(^|;\s*)[^=;]*session[^=;]*=/i.test(cleanSession)) sessionWarning = '⚠️ Paste করা cookie-তে session cookie দেখা যাচ্ছে না — Test Session করে দেখুন; fail হলে PC browser থেকে cookie লাগবে (HttpOnly হতে পারে)';
+        } else sessionWarning = '⚠️ Paste করা লেখায় cookie পাওয়া যায়নি — আবার copy করে paste করুন';
+      }
       if (body.clearSession === true) delete s.sessionEnc;
       if (body.mapping && typeof body.mapping === 'object') {
         const clean = {};
@@ -2178,7 +2197,7 @@ async function handleApi(req, res, pathname) {
       }
       saveUsers();
       const c = supplierSettings();
-      return sendJson(res, 200, { ok: true, enabled: c.enabled, hasSession: c.hasSession, minProfit: c.minProfit, walletBalance: c.walletBalance });
+      return sendJson(res, 200, { ok: true, enabled: c.enabled, hasSession: c.hasSession, minProfit: c.minProfit, walletBalance: c.walletBalance, sessionWarning: sessionWarning });
     }
     if (req.method === 'POST' && pathname === '/api/admin/supplier/test') {
       const c = supplierSettings();

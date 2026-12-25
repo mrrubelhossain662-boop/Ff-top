@@ -1227,6 +1227,17 @@ function renderSupplier(root){
     +'<p style="opacity:.85;margin:8px 0 12px">প্রতিটা প্যাকেজের বিক্রির দাম = ucghor খরচ + <b>৳৫ লাভ</b>। কাস্টমার অর্ডার করলে সিস্টেম UID নিয়ে ucghor wallet থেকে কিনে ডেলিভারি করবে। <b>লাভ ৳৫-এর কম হলে auto কিনবে না</b> — অর্ডার Pending থাকবে, manual Approve/Cancel করতে পারবেন। PIN/OTP কখনো লাগবে না, বসাবেন না।</p>'
     +'<p style="opacity:.85;margin:0 0 12px"><b>আপনার কাজ:</b> ১) ucghor.com-এ নিজের Google দিয়ে login করুন ২) browser থেকে session cookie কপি করে নিচে বসান ৩) ON করে Save, তারপর Test + Wallet Sync করুন। এরপর ইউজার Add Money করলে ucghor payment system খুলবে, আসল টাকা আপনার ucghor wallet-এ যোগ হবে, balance বাড়া দেখলেই সেই ইউজারের প্রোফাইলে auto credit হবে (সবার balance আলাদা)। Auto যাচাই না হলে নিচে Deposit থেকে Approve করুন। PIN/OTP সিস্টেম কখনো নেয় না।</p>'
     +'<div id="spStatus" style="margin-bottom:12px">লোড হচ্ছে…</div>'
+    +'<div style="border:2px solid #2563eb;border-radius:12px;padding:14px;margin-bottom:14px">'
+    +'<b style="font-size:16px">📱 ফোন থেকে ucghor Login + Session বসানো</b>'
+    +'<p style="opacity:.9;margin:8px 0"><b>ধাপ ১:</b> নিচের বাটনে চাপ দিন, নতুন ট্যাবে ucghor খুলবে। <b>Continue with Google</b> দিয়ে নিজের অ্যাকাউন্টে login করুন (profile পেজ দেখা গেলে login হয়েছে)।</p>'
+    +'<button type="button" class="btn" id="spLogin" style="width:100%;background:linear-gradient(135deg,#2563eb,#1d4ed8)">🔐 ucghor Login খুলুন (নতুন ট্যাব)</button>'
+    +'<p style="opacity:.9;margin:12px 0 8px"><b>ধাপ ২:</b> নিচের বাটনে চাপ দিয়ে Cookie Copy Script-টা কপি করুন। তারপর Chrome-এ যেকোনো পেজে <b>⋮ মেনু → ☆ (bookmark)</b> দিয়ে bookmark বানান, <b>Edit</b> করে নাম দিন <b>Cookie Copy</b> আর URL-এর জায়গায় কপি করা script-টা paste করে Save করুন।</p>'
+    +'<button type="button" class="btn" id="spCopyScript" style="width:100%;background:linear-gradient(135deg,#7c3aed,#6d28d9)">📋 Cookie Copy Script কপি করুন</button>'
+    +'<textarea class="inp" id="spScript" readonly rows="3" style="margin-top:10px;font-size:11px" placeholder="Script লোড হচ্ছে…"></textarea>'
+    +'<p style="opacity:.9;margin:12px 0 0"><b>ধাপ ৩:</b> ucghor-এর profile পেজে থাকা অবস্থায় উপরের address bar-এ চাপ দিয়ে <b>Cookie Copy</b> লিখুন, নিচে আসা bookmark-টায় চাপ দিন। “Cookie copy হয়েছে” লেখা আসলে এই Admin পেজে ফিরে আসুন।<br>'
+    +'<b>ধাপ ৪:</b> নিচের <b>ucghor Session Cookie</b> ঘরে লম্বা চাপ দিয়ে <b>Paste</b> করুন → Auto Top-Up <b>ON</b> করুন → <b>Save</b> → <b>Test Session</b> চাপুন। ✅ আসলে হয়ে গেছে, তারপর <b>Wallet Sync</b> করুন।</p>'
+    +'<p style="opacity:.85;margin:10px 0 0">🔒 এই script শুধু cookie কপি করে, কোথাও পাঠায় না। Cookie চ্যাটে বা কাউকে পাঠাবেন না — শুধু এই Admin ঘরেই paste করবেন। <b>খেয়াল:</b> ucghor-এর session cookie যদি HttpOnly হয়, ফোনের script সেটা পড়তে পারবে না — তখন Test fail করবে এবং PC-র browser থেকে cookie এনে বসাতে হবে।</p>'
+    +'</div>'
     +'<div id="spWalletBox" style="margin-bottom:12px"></div>'
     +'<button type="button" class="btn" id="spWalletSync" style="margin-bottom:12px;width:100%;background:linear-gradient(135deg,#059669,#047857)">ucghor Wallet Balance Sync করুন</button>'
     +'<label class="lb">Auto Top-Up</label><select class="inp" id="spEnabled"><option value="0">OFF</option><option value="1">ON</option></select>'
@@ -1279,7 +1290,7 @@ function renderSupplier(root){
   $('#spSave').onclick=function(){
     var btn=this;btn.disabled=true;
     api('/api/admin/supplier',{enabled:$('#spEnabled').value==='1',session:$('#spSession').value,minProfit:Number($('#spMin').value),walletBalance:$('#spWallet').value===''?'':Number($('#spWallet').value)})
-      .then(function(){toast('Auto Top-Up saved','ok');$('#spSession').value='';load();})
+      .then(function(r){toast(r&&r.sessionWarning?r.sessionWarning:'Auto Top-Up saved',r&&r.sessionWarning?'bad':'ok');$('#spSession').value='';load();})
       .catch(function(e){toast(e.message,'bad')}).then(function(){btn.disabled=false});
   };
   $('#spWalletSync').onclick=function(){
@@ -1291,6 +1302,15 @@ function renderSupplier(root){
     var btn=this;btn.disabled=true;$('#spTestOut').textContent='Test চলছে…';
     api('/api/admin/supplier/test',{}).then(function(r){$('#spTestOut').innerHTML='<b>'+esc(r.message)+'</b>'})
       .catch(function(e){$('#spTestOut').textContent=e.message}).then(function(){btn.disabled=false});
+  };
+  var spBm="javascript:(function(){var c=document.cookie;if(!c){alert('Cookie পাওয়া যায়নি — আগে ucghor-এ login করুন');return;}function done(){alert('Cookie copy হয়েছে! এখন Admin-এ গিয়ে session ঘরে paste করুন।');}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(c).then(done,function(){prompt('নিচের লেখাটা লম্বা চাপ দিয়ে copy করুন:',c);});}else{prompt('নিচের লেখাটা লম্বা চাপ দিয়ে copy করুন:',c);}})();";
+  $('#spScript').value=spBm;
+  $('#spLogin').onclick=function(){window.open('https://ucghor.com/login','_blank','noopener');};
+  $('#spCopyScript').onclick=function(){
+    var ta=$('#spScript');
+    function fallback(){ta.focus();ta.select();ta.setSelectionRange(0,ta.value.length);var ok=false;try{ok=document.execCommand('copy');}catch(e){}toast(ok?'Script কপি হয়েছে — এখন bookmark বানান':'Script-এর উপর লম্বা চাপ দিয়ে নিজে copy করুন',ok?'ok':'bad');}
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(spBm).then(function(){toast('Script কপি হয়েছে — এখন bookmark বানান','ok');},fallback);}
+    else fallback();
   };
   load();
 }
