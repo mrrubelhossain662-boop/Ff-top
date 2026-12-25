@@ -1224,14 +1224,16 @@ function renderSupplier(root){
   var wrap=document.createElement('div');wrap.className='u-wrap';root.appendChild(wrap);
   wrap.innerHTML='<div class="card" style="padding:18px">'
     +'<b style="font-size:17px">⚡ Auto Top-Up — ucghor.com</b>'
-    +'<p style="opacity:.85;margin:8px 0 12px">কাস্টমার অর্ডার করলে সিস্টেম UID নিয়ে ucghor wallet থেকে কিনে ডেলিভারি করবে। <b>লস হলে auto কিনবে না</b> — অর্ডার Pending থাকবে, manual Approve/Cancel করতে পারবেন। PIN/OTP কখনো লাগবে না, বসাবেন না।</p>'
-    +'<p style="opacity:.85;margin:0 0 12px"><b>আপনার কাজ:</b> ১) ucghor.com-এ নিজের Google দিয়ে login করুন ২) ucghor wallet-এ bKash/Nagad দিয়ে টাকা ভরুন ৩) browser থেকে session cookie কপি করে নিচে বসান ৪) ON করে Save, তারপর Test করুন।</p>'
+    +'<p style="opacity:.85;margin:8px 0 12px">প্রতিটা প্যাকেজের বিক্রির দাম = ucghor খরচ + <b>৳৫ লাভ</b>। কাস্টমার অর্ডার করলে সিস্টেম UID নিয়ে ucghor wallet থেকে কিনে ডেলিভারি করবে। <b>লাভ ৳৫-এর কম হলে auto কিনবে না</b> — অর্ডার Pending থাকবে, manual Approve/Cancel করতে পারবেন। PIN/OTP কখনো লাগবে না, বসাবেন না।</p>'
+    +'<p style="opacity:.85;margin:0 0 12px"><b>আপনার কাজ:</b> ১) ucghor.com-এ নিজের Google দিয়ে login করুন ২) কাস্টমার পেমেন্ট করলে সেই টাকা নিচে <b>ucghor Wallet-এ অ্যাড বাকি (Pending)</b> দেখাবে — ucghor-এ Add Money করে Done চাপুন (PIN লাগে বলে সিস্টেম নিজে পেমেন্ট করতে পারে না, PIN/OTP কখনো নেয় না) ৩) browser থেকে session cookie কপি করে নিচে বসান ৪) ON করে Save, তারপর Test করুন।</p>'
     +'<div id="spStatus" style="margin-bottom:12px">লোড হচ্ছে…</div>'
+    +'<div id="spWalletBox" style="margin-bottom:12px"></div>'
+    +'<button type="button" class="btn" id="spWalletSync" style="margin-bottom:12px;width:100%;background:linear-gradient(135deg,#059669,#047857)">ucghor Wallet Balance Sync করুন</button>'
     +'<label class="lb">Auto Top-Up</label><select class="inp" id="spEnabled"><option value="0">OFF</option><option value="1">ON</option></select>'
     +'<label class="lb" style="margin-top:12px">ucghor Session Cookie</label>'
     +'<input class="inp" id="spSession" type="password" autocomplete="off" placeholder="নতুন session বসাতে এখানে paste করুন (খালি রাখলে আগেরটাই থাকবে)">'
     +'<label class="lb" style="margin-top:12px">সর্বনিম্ন লাভ (৳) — এর কম হলে auto কিনবে না</label>'
-    +'<input class="inp" id="spMin" type="number" min="0" step="1">'
+    +'<input class="inp" id="spMin" type="number" min="5" step="1">'
     +'<label class="lb" style="margin-top:12px">ucghor Wallet Balance (৳, নিজে লিখুন — খালি রাখলে check হবে না)</label>'
     +'<input class="inp" id="spWallet" type="number" min="0" step="1">'
     +'<button type="button" class="btn" id="spSave" style="margin-top:16px;width:100%">Save Auto Top-Up</button>'
@@ -1249,13 +1251,27 @@ function renderSupplier(root){
         var col=x.profit==null?'#888':(x.profit>=r.minProfit?'#16a34a':'#dc2626');
         h+='<tr style="border-top:1px solid #ddd"><td>'+esc(x.productKey)+' · '+esc(x.package)+'</td><td align="center">৳'+esc(x.sell)+'</td><td align="center">'+(x.cost==null?'—':'৳'+esc(x.cost))+'</td><td align="center" style="color:'+col+'"><b>'+(x.profit==null?'mapping নেই':'৳'+esc(x.profit))+'</b></td></tr>';
       });
-      $('#spRows').innerHTML=h+'</table></div><p style="opacity:.8;margin-top:8px">লাল লাভ মানে ওই প্যাকেজ auto কিনবে না — বিক্রির দাম বাড়ালে তবেই auto হবে।</p>';
+      $('#spRows').innerHTML=h+'</table></div><p style="opacity:.8;margin-top:8px">বিক্রির দাম নিজে নিজে ucghor খরচ + ৳৫ হয়ে যায়। Mapping না থাকলে ওই প্যাকেজ auto হবে না।</p>';
+      var w=r.wallet||{pending:[],pendingTotal:0,log:[]};
+      var wh='<b>💰 ucghor Wallet:</b> '+(w.balance==null?'balance জানা নেই (Sync করুন বা নিচে লিখুন)':'৳'+esc(w.balance))+(w.syncedAt?' <small>(sync: '+esc(w.syncedAt)+')</small>':'')
+        +'<br><b>Wallet-এ অ্যাড বাকি (Pending): ৳'+esc(w.pendingTotal||0)+'</b>';
+      (w.pending||[]).forEach(function(x){
+        wh+='<div style="border-top:1px solid #ddd;padding:8px 0">৳'+esc(x.amount)+' · '+esc(x.source||'')+' · '+esc(x.ref||'')+'<br><small>'+esc(x.msg||'')+'</small> <button type="button" class="btn sm spDone" data-id="'+esc(x.id)+'" style="background:linear-gradient(135deg,#16a34a,#15803d)">✓ Wallet-এ অ্যাড করেছি (Done)</button></div>';
+      });
+      (w.log||[]).slice(0,5).forEach(function(x){wh+='<div><small style="opacity:.75">'+esc(x.at)+' · '+esc(x.msg)+'</small></div>'});
+      $('#spWalletBox').innerHTML=wh;
+      document.querySelectorAll('.spDone').forEach(function(b){b.onclick=function(){b.disabled=true;api('/api/admin/supplier/wallet-done',{id:b.getAttribute('data-id')}).then(function(){toast('Wallet pending Done','ok');load();}).catch(function(e){toast(e.message,'bad');b.disabled=false});};});
     }).catch(function(e){$('#spStatus').textContent=e.message});
   }
   $('#spSave').onclick=function(){
     var btn=this;btn.disabled=true;
     api('/api/admin/supplier',{enabled:$('#spEnabled').value==='1',session:$('#spSession').value,minProfit:Number($('#spMin').value),walletBalance:$('#spWallet').value===''?'':Number($('#spWallet').value)})
       .then(function(){toast('Auto Top-Up saved','ok');$('#spSession').value='';load();})
+      .catch(function(e){toast(e.message,'bad')}).then(function(){btn.disabled=false});
+  };
+  $('#spWalletSync').onclick=function(){
+    var btn=this;btn.disabled=true;
+    api('/api/admin/supplier/wallet-sync',{}).then(function(r){toast(r.message||'Sync done',r.ok?'ok':'bad');load();})
       .catch(function(e){toast(e.message,'bad')}).then(function(){btn.disabled=false});
   };
   $('#spTest').onclick=function(){
