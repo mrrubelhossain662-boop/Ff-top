@@ -387,7 +387,8 @@ var SECTIONS=[
   {id:'headings',title:'Heading / Group',icon:'menu',render:renderHeadings},
   {id:'users',title:'All Users / Balance',icon:'grp',render:renderUsers},
   {id:'orders',title:'Orders',icon:'okc',render:renderOrders},
-  {id:'autopay',title:'Auto Payment (bKash/Nagad)',icon:'okc',render:renderAutoPay}
+  {id:'autopay',title:'Auto Payment (bKash/Nagad)',icon:'okc',render:renderAutoPay},
+  {id:'supplier',title:'Auto Top-Up (ucghor)',icon:'okc',render:renderSupplier}
 ];
 
 function openMenu(){
@@ -1219,6 +1220,52 @@ function renderAutoPay(root){
   load();
 }
 
+function renderSupplier(root){
+  var wrap=document.createElement('div');wrap.className='u-wrap';root.appendChild(wrap);
+  wrap.innerHTML='<div class="card" style="padding:18px">'
+    +'<b style="font-size:17px">⚡ Auto Top-Up — ucghor.com</b>'
+    +'<p style="opacity:.85;margin:8px 0 12px">কাস্টমার অর্ডার করলে সিস্টেম UID নিয়ে ucghor wallet থেকে কিনে ডেলিভারি করবে। <b>লস হলে auto কিনবে না</b> — অর্ডার Pending থাকবে, manual Approve/Cancel করতে পারবেন। PIN/OTP কখনো লাগবে না, বসাবেন না।</p>'
+    +'<p style="opacity:.85;margin:0 0 12px"><b>আপনার কাজ:</b> ১) ucghor.com-এ নিজের Google দিয়ে login করুন ২) ucghor wallet-এ bKash/Nagad দিয়ে টাকা ভরুন ৩) browser থেকে session cookie কপি করে নিচে বসান ৪) ON করে Save, তারপর Test করুন।</p>'
+    +'<div id="spStatus" style="margin-bottom:12px">লোড হচ্ছে…</div>'
+    +'<label class="lb">Auto Top-Up</label><select class="inp" id="spEnabled"><option value="0">OFF</option><option value="1">ON</option></select>'
+    +'<label class="lb" style="margin-top:12px">ucghor Session Cookie</label>'
+    +'<input class="inp" id="spSession" type="password" autocomplete="off" placeholder="নতুন session বসাতে এখানে paste করুন (খালি রাখলে আগেরটাই থাকবে)">'
+    +'<label class="lb" style="margin-top:12px">সর্বনিম্ন লাভ (৳) — এর কম হলে auto কিনবে না</label>'
+    +'<input class="inp" id="spMin" type="number" min="0" step="1">'
+    +'<label class="lb" style="margin-top:12px">ucghor Wallet Balance (৳, নিজে লিখুন — খালি রাখলে check হবে না)</label>'
+    +'<input class="inp" id="spWallet" type="number" min="0" step="1">'
+    +'<button type="button" class="btn" id="spSave" style="margin-top:16px;width:100%">Save Auto Top-Up</button>'
+    +'<button type="button" class="btn" id="spTest" style="margin-top:10px;width:100%;background:linear-gradient(135deg,#2563eb,#1d4ed8)">Test Session (টাকা খরচ হবে না)</button>'
+    +'<div id="spTestOut" style="margin-top:10px"></div>'
+    +'<b style="display:block;margin:18px 0 8px">প্যাকেজ Mapping ও লাভ</b><div id="spRows">লোড হচ্ছে…</div>'
+    +'</div>';
+  function load(){
+    api('/api/admin/supplier').then(function(r){
+      $('#spEnabled').value=r.enabled?'1':'0';$('#spMin').value=r.minProfit;
+      $('#spWallet').value=r.walletBalance==null?'':r.walletBalance;
+      $('#spStatus').innerHTML=r.enabled&&r.hasSession?'✅ <b>ON</b> — session বসানো আছে':(r.hasSession?'⚠️ Session আছে, কিন্তু OFF':'⚠️ Session এখনও বসানো হয়নি');
+      var h='<div style="overflow:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><tr><th align="left">প্যাকেজ</th><th>বিক্রি</th><th>ucghor খরচ</th><th>লাভ</th></tr>';
+      (r.rows||[]).forEach(function(x){
+        var col=x.profit==null?'#888':(x.profit>=r.minProfit?'#16a34a':'#dc2626');
+        h+='<tr style="border-top:1px solid #ddd"><td>'+esc(x.productKey)+' · '+esc(x.package)+'</td><td align="center">৳'+esc(x.sell)+'</td><td align="center">'+(x.cost==null?'—':'৳'+esc(x.cost))+'</td><td align="center" style="color:'+col+'"><b>'+(x.profit==null?'mapping নেই':'৳'+esc(x.profit))+'</b></td></tr>';
+      });
+      $('#spRows').innerHTML=h+'</table></div><p style="opacity:.8;margin-top:8px">লাল লাভ মানে ওই প্যাকেজ auto কিনবে না — বিক্রির দাম বাড়ালে তবেই auto হবে।</p>';
+    }).catch(function(e){$('#spStatus').textContent=e.message});
+  }
+  $('#spSave').onclick=function(){
+    var btn=this;btn.disabled=true;
+    api('/api/admin/supplier',{enabled:$('#spEnabled').value==='1',session:$('#spSession').value,minProfit:Number($('#spMin').value),walletBalance:$('#spWallet').value===''?'':Number($('#spWallet').value)})
+      .then(function(){toast('Auto Top-Up saved','ok');$('#spSession').value='';load();})
+      .catch(function(e){toast(e.message,'bad')}).then(function(){btn.disabled=false});
+  };
+  $('#spTest').onclick=function(){
+    var btn=this;btn.disabled=true;$('#spTestOut').textContent='Test চলছে…';
+    api('/api/admin/supplier/test',{}).then(function(r){$('#spTestOut').innerHTML='<b>'+esc(r.message)+'</b>'})
+      .catch(function(e){$('#spTestOut').textContent=e.message}).then(function(){btn.disabled=false});
+  };
+  load();
+}
+
 function renderOrders(root){
   var wrap=document.createElement('div');wrap.className='u-wrap';root.appendChild(wrap);
   wrap.innerHTML='<div class="soon" id="oList">লোড হচ্ছে…</div>';
@@ -1232,8 +1279,10 @@ function renderOrders(root){
           +(o.playerId?'<small style="font-size:15px;color:#1d4ed8"><b>Player UID: '+esc(o.playerId)+'</b></small>':'')
           +'<small>'+esc(o.userName||'')+' · '+esc(o.userEmail||'')+'</small>'
           +'<small>'+esc(o.date||'')+' · '+esc(o.pay||'')+(o.paymentStatus?' ('+esc(o.paymentStatus)+')':'')+' · ৳'+esc(o.price)+' · <b>'+esc(o.status)+'</b>'
-          +(manual?' · Manual order':' · Code stock (auto)')+(o.hasReserved?' · Code reserved':'')+'</small></div>'
-          +(o.status==='Pending'&&manual?'<div class="u-ctl"><button type="button" class="btn sm ap" style="background:linear-gradient(135deg,#16a34a,#15803d)">✓ Approve</button><button type="button" class="btn sm danger rj">✕ Cancel</button></div>'
+          +(manual?' · Manual order':' · Code stock (auto)')+(o.hasReserved?' · Code reserved':'')+'</small>'
+          +(o.supplier?'<small>⚡ Auto: <b>'+esc(o.supplier.state||'')+'</b>'+(o.supplier.cost?' · cost ৳'+esc(o.supplier.cost)+' · profit ৳'+esc(o.supplier.profit):'')+((o.supplier.log&&o.supplier.log[0])?'<br>'+esc(o.supplier.log[0].msg):'')+'</small>':'')
+          +'</div>'
+          +(o.status==='Pending'&&manual?'<div class="u-ctl"><button type="button" class="btn sm rt" style="background:linear-gradient(135deg,#2563eb,#1d4ed8)">⚡ Auto Retry</button><button type="button" class="btn sm ap" style="background:linear-gradient(135deg,#16a34a,#15803d)">✓ Approve</button><button type="button" class="btn sm danger rj">✕ Cancel</button></div>'
             :(o.status==='Pending'?'<div class="u-ctl"><button type="button" class="btn sm danger rj">✕ Cancel</button></div>':''));
         var rj=$('.rj',c),ap=$('.ap',c);
         function act(a,btn){
@@ -1244,6 +1293,9 @@ function renderOrders(root){
           }).catch(function(e){toast(e.message,'bad');btn.disabled=false});
         }
         if(rj)rj.onclick=function(){act('cancel',this)};if(ap)ap.onclick=function(){act('approve',this)};
+        var rt=$('.rt',c);if(rt)rt.onclick=function(){var b=this;b.disabled=true;b.textContent='চলছে…';
+          api('/api/admin/supplier/retry',{userId:o.userId,orderId:o.id}).then(function(r){toast('Auto: '+((r.supplier&&r.supplier.state)||r.status),'ok');load();})
+          .catch(function(e){toast(e.message,'bad');b.disabled=false;b.textContent='⚡ Auto Retry'});};
         box.appendChild(c);
       });
     }).catch(function(e){$('#oList').innerHTML='<div class="soon">'+esc(e.message)+'</div>'});

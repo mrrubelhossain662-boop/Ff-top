@@ -600,6 +600,10 @@ function completePayment(rec, txId) {
       u.codes.unshift({ title: (o.sectionName || 'Diamond Card') + ' - ' + o.package, code: o.code, orderId: o.id, date: fmt(now) });
     }
   }
+  if (rec.type === 'order') {
+    const oo = (u.orders || []).filter(function (x) { return x.id === rec.orderId; })[0];
+    if (oo && oo.status === 'Pending' && oo.deliveryType !== 'code') queueSupplier(u, oo);
+  }
   rec.status = 'completed';
   rec.completedAt = now.toISOString();
   if (txId) rec.transactionId = txId;
@@ -626,6 +630,155 @@ function newPaymentRecord(u, type, amount, orderId) {
   };
   payDb().records[rec.id] = rec;
   return rec;
+}
+
+// ===== ucghor.com auto top-up supplier (no official API) =====
+// Owner logs in to ucghor himself (Google), funds its wallet, and pastes the
+// session cookie in Admin. Server never does Google login and never asks for
+// or uses any PIN/OTP. Auto-buy only via supplier wallet; if anything is
+// unclear the order stays Pending for manual Approve/Cancel.
+const UCGHOR_BASE = 'https://ucghor.com';
+const UCGHOR_PRODUCTS = { uid: 49, wm: 90, wl: 84, lu: 110, in: 61 };
+const UCGHOR_COSTS = {
+  uid: { 25: 20, 50: 40, 115: 79, 240: 158, 355: 237, 480: 316, 610: 395, 850: 555, 1240: 800, 1850: 1185, 2530: 1605, 3770: 2405, 5060: 3210, 7590: 4815, 10120: 6420 },
+  in: { 50: 65, 70: 95, 140: 185, 355: 445, 720: 890, 1455: 1780, 2180: 2670, 3640: 4450, 7300: 8900 }
+};
+function supplierDb() {
+  const p = payDb();
+  if (!p.supplier || typeof p.supplier !== 'object') p.supplier = {};
+  return p.supplier;
+}
+function supplierSettings() {
+  const s = supplierDb();
+  return {
+    enabled: s.enabled === true,
+    hasSession: !!s.sessionEnc,
+    cookie: decryptSecret(s.sessionEnc),
+    minProfit: Number.isFinite(Number(s.minProfit)) ? Number(s.minProfit) : 1,
+    walletBalance: Number.isFinite(Number(s.walletBalance)) ? Number(s.walletBalance) : null,
+    mapping: (s.mapping && typeof s.mapping === 'object') ? s.mapping : {}
+  };
+}
+function supplierCost(order) {
+  const key = String(order.productKey || '');
+  const name = String(order.package || '');
+  const map = supplierSettings().mapping;
+  const mk = key + '|' + name;
+  if (map[mk] && Number(map[mk].cost) > 0) return { cost: Number(map[mk].cost), productId: Number(map[mk].productId) || UCGHOR_PRODUCTS[key] || 0, label: String(map[mk].label || name) };
+  const low = name.toLowerCase();
+  if (key === 'wm') {
+    if (/monthly/.test(low) && !/weekly/.test(low)) return { cost: 790, productId: 90, label: 'Monthly' };
+    if (/weekly/.test(low) && !/monthly/.test(low)) return { cost: 158, productId: 90, label: 'Weekly' };
+    return null;
+  }
+  if (key === 'wl') return { cost: 40, productId: 84, label: 'Weekly Lite' };
+  if (key === 'lu') {
+    const lv = { 6: 40, 10: 75, 15: 110, 20: 150, 25: 190, 30: 225 };
+    const m = low.match(/(\d+)/);
+    if (m && lv[m[1]]) return { cost: lv[m[1]], productId: 110, label: 'Level ' + m[1] };
+    return null;
+  }
+  const table = UCGHOR_COSTS[key];
+  if (!table) return null;
+  const nums = (name.replace(/,/g, '').match(/\d+/g) || []).map(Number);
+  for (const n of nums) if (table[n]) return { cost: table[n], productId: UCGHOR_PRODUCTS[key], label: n + ' Diamond' };
+  return null;
+}
+function supplierLog(order, state, msg) {
+  order.supplier = order.supplier || { log: [] };
+  order.supplier.state = state;
+  order.supplier.log = order.supplier.log || [];
+  order.supplier.log.unshift({ at: new Date().toISOString(), state: state, msg: String(msg || '').slice(0, 300) });
+  order.supplier.log = order.supplier.log.slice(0, 20);
+  saveUsers();
+}
+async function ucghorFetch(pathname, cookie, opts) {
+  opts = opts || {};
+  const r = await fetch(UCGHOR_BASE + pathname, {
+    method: opts.method || 'GET',
+    headers: Object.assign({ 'User-Agent': 'Mozilla/5.0 BD-Rubel-TopUp', 'Accept': 'text/html,application/json', 'Cookie': cookie }, opts.headers || {}),
+    body: opts.body, redirect: 'manual', signal: AbortSignal.timeout(25000)
+  });
+  const text = await r.text().catch(function () { return ''; });
+  return { status: r.status, location: r.headers.get('location') || '', text: text.slice(0, 400000) };
+}
+async function processSupplierOrder(u, order) {
+  try {
+    const cfg = supplierSettings();
+    if (!cfg.enabled || order.status !== 'Pending' || order.deliveryType === 'code' || !order.playerId) return;
+    if (order.pay !== 'Wallet Pay' && order.paymentStatus !== 'Paid') return;
+    const m = supplierCost(order);
+    if (!m) { supplierLog(order, 'no_mapping', 'ucghor package mapping পাওয়া যায়নি — manual delivery লাগবে'); return; }
+    order.supplier = order.supplier || { log: [] };
+    order.supplier.cost = m.cost; order.supplier.profit = Math.round((Number(order.price) - m.cost) * 100) / 100;
+    order.supplier.supplierPackage = m.label;
+    if (order.supplier.profit < cfg.minProfit) {
+      supplierLog(order, 'blocked_loss', 'লস হবে: sell ৳' + order.price + ' − ucghor cost ৳' + m.cost + ' = profit ৳' + order.supplier.profit + ' (min ৳' + cfg.minProfit + ') — auto কেনা হয়নি, দাম বাড়ান বা manual করুন');
+      return;
+    }
+    if (cfg.walletBalance !== null && cfg.walletBalance < m.cost) {
+      supplierLog(order, 'wallet_low', 'ucghor wallet balance কম (৳' + cfg.walletBalance + ' < ৳' + m.cost + ') — wallet-এ টাকা ভরুন');
+      return;
+    }
+    if (!cfg.cookie) { supplierLog(order, 'queued_no_session', 'ucghor session বসানো হয়নি — Admin → Auto Top-Up (ucghor)-এ session বসান, অর্ডার queue-তে আছে'); return; }
+    order.supplier.attempts = (order.supplier.attempts || 0) + 1;
+    supplierLog(order, 'buying', 'ucghor থেকে ' + m.label + ' (৳' + m.cost + ') UID ' + order.playerId + '-এ কেনার চেষ্টা চলছে');
+    const page = await ucghorFetch('/topup/' + m.productId + '/', cfg.cookie);
+    if (page.status >= 300 && page.status < 400 && /login/i.test(page.location)) {
+      supplierLog(order, 'session_invalid', 'ucghor session শেষ/ভুল — আবার login করে নতুন session বসান'); return;
+    }
+    if (/please login to purchase|continue with google/i.test(page.text) && !/wallet|logout|my orders/i.test(page.text)) {
+      supplierLog(order, 'session_invalid', 'ucghor login পাওয়া যায়নি — session আবার বসান'); return;
+    }
+    // Find a purchase form containing a player-id-like field; submit wallet pay only.
+    const forms = page.text.match(/<form[\s\S]*?<\/form>/gi) || [];
+    let done = false, lastMsg = 'ucghor পেজে কেনার form পাওয়া যায়নি';
+    for (const form of forms) {
+      if (!/(player|uid|idcode|game_id)/i.test(form)) continue;
+      const actionM = form.match(/action=["']([^"']*)["']/i);
+      let action = actionM ? actionM[1] : '/topup/' + m.productId + '/';
+      if (action.startsWith('http') && !action.startsWith(UCGHOR_BASE)) continue;
+      if (!action.startsWith('/')) action = '/' + action.replace(/^\.?\//, '');
+      const fields = new URLSearchParams();
+      const inputs = form.match(/<input[^>]*>/gi) || [];
+      let hasUid = false;
+      inputs.forEach(function (inp) {
+        const nm = (inp.match(/name=["']([^"']+)["']/i) || [])[1];
+        if (!nm) return;
+        const val = (inp.match(/value=["']([^"']*)["']/i) || [])[1] || '';
+        if (/(player|uid|idcode|game_id)/i.test(nm)) { fields.set(nm, order.playerId); hasUid = true; }
+        else if (!/password|pin|otp/i.test(nm)) fields.set(nm, val);
+      });
+      if (!hasUid) continue;
+      // select package option whose text/value matches label or cost
+      const opts = form.match(/<option[^>]*>[\s\S]*?<\/option>/gi) || [];
+      const selName = (form.match(/<select[^>]*name=["']([^"']+)["']/i) || [])[1];
+      if (selName && opts.length) {
+        const want = opts.filter(function (o) { return o.replace(/<[^>]+>/g, '').replace(/,/g, '').indexOf(String(m.label).replace(/ Diamond/i, '')) !== -1 || o.indexOf(String(m.cost)) !== -1; })[0];
+        if (want) { const v = (want.match(/value=["']([^"']*)["']/i) || [])[1]; if (v !== undefined) fields.set(selName, v); }
+      }
+      fields.set('payment_method', 'wallet'); fields.set('pay', 'wallet');
+      const res = await ucghorFetch(action, cfg.cookie, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Referer': UCGHOR_BASE + '/topup/' + m.productId + '/' }, body: fields.toString() });
+      const body = res.text.toLowerCase();
+      if (/insufficient|not enough|balance.*(low|কম)|wallet.*empty/.test(body)) { lastMsg = 'ucghor wallet-এ balance কম — টাকা ভরে আবার Retry করুন'; break; }
+      if (/(order|topup|top-up)[^<]{0,80}(success|successful|completed|done)|successfully|payment successful/.test(body)) { done = true; break; }
+      lastMsg = 'ucghor উত্তর নিশ্চিত নয় (HTTP ' + res.status + ') — manual যাচাই করুন, double order এড়াতে auto retry বন্ধ';
+      break;
+    }
+    if (done) {
+      order.status = 'Completed';
+      order.updated = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' });
+      supplierLog(order, 'delivered', 'ucghor থেকে auto top-up সম্পন্ন, UID ' + order.playerId);
+    } else {
+      supplierLog(order, 'manual_fallback', lastMsg + ' — অর্ডার Pending আছে, manual Approve/Cancel করুন');
+    }
+  } catch (e) {
+    try { supplierLog(order, 'manual_fallback', 'Auto top-up হয়নি: ' + String(e && e.message || e).slice(0, 160) + ' — manual Approve/Cancel করুন'); } catch (x) {}
+  }
+}
+function queueSupplier(u, order) {
+  if (!supplierSettings().enabled) return;
+  setImmediate(function () { processSupplierOrder(u, order); });
 }
 
 function allPackages() {
@@ -1455,6 +1608,7 @@ async function handleApi(req, res, pathname) {
       u.orders = u.orders || [];
       u.orders.unshift(order);
       saveUsers();
+      if (pay === 'Wallet Pay' && !isCode) queueSupplier(u, order);
       const pubOrder = Object.assign({}, order); delete pubOrder.reservedCode;
       if (pay === 'Instant Pay' && rupantorReady()) {
         const rec = newPaymentRecord(u, 'order', price, order.id);
@@ -1593,6 +1747,56 @@ async function handleApi(req, res, pathname) {
       saveUsers();
       const c = rupantorSettings();
       return sendJson(res, 200, { ok: true, enabled: c.enabled, hasKey: c.hasKey, baseUrl: c.baseUrl });
+    }
+    if (req.method === 'GET' && pathname === '/api/admin/supplier') {
+      const c = supplierSettings();
+      const rows = [];
+      ORDER_KEYS.forEach(function (k) {
+        builtinPackages(k).forEach(function (p) {
+          const m = supplierCost({ productKey: k, package: p.name });
+          rows.push({ productKey: k, package: p.name, sell: Number(p.price), cost: m ? m.cost : null, supplierPackage: m ? m.label : '', profit: m ? Math.round((Number(p.price) - m.cost) * 100) / 100 : null });
+        });
+      });
+      return sendJson(res, 200, { enabled: c.enabled, hasSession: c.hasSession, minProfit: c.minProfit, walletBalance: c.walletBalance, mapping: c.mapping, rows: rows });
+    }
+    if (req.method === 'POST' && pathname === '/api/admin/supplier') {
+      const body = await readJson(req, 32768);
+      const s = supplierDb();
+      s.enabled = body.enabled === true;
+      if (Number.isFinite(Number(body.minProfit))) s.minProfit = Math.max(0, Number(body.minProfit));
+      if (body.walletBalance === null || body.walletBalance === '') delete s.walletBalance;
+      else if (Number.isFinite(Number(body.walletBalance))) s.walletBalance = Number(body.walletBalance);
+      if (typeof body.session === 'string' && body.session.trim()) s.sessionEnc = encryptSecret(body.session.trim().slice(0, 8000));
+      if (body.clearSession === true) delete s.sessionEnc;
+      if (body.mapping && typeof body.mapping === 'object') {
+        const clean = {};
+        Object.keys(body.mapping).slice(0, 100).forEach(function (k) {
+          const v = body.mapping[k] || {};
+          if (Number(v.cost) > 0) clean[String(k).slice(0, 160)] = { cost: Number(v.cost), productId: Number(v.productId) || 0, label: String(v.label || '').slice(0, 80) };
+        });
+        s.mapping = clean;
+      }
+      saveUsers();
+      const c = supplierSettings();
+      return sendJson(res, 200, { ok: true, enabled: c.enabled, hasSession: c.hasSession, minProfit: c.minProfit, walletBalance: c.walletBalance });
+    }
+    if (req.method === 'POST' && pathname === '/api/admin/supplier/test') {
+      const c = supplierSettings();
+      if (!c.cookie) return sendJson(res, 200, { ok: false, message: 'Session বসানো হয়নি — আগে ucghor-এ Google login করে session cookie বসান' });
+      try {
+        const page = await ucghorFetch('/topup/49/', c.cookie);
+        const logged = !(page.status >= 300 && page.status < 400 && /login/i.test(page.location)) && !(/please login to purchase/i.test(page.text) && !/wallet|logout|my orders/i.test(page.text));
+        return sendJson(res, 200, { ok: logged, http: page.status, message: logged ? '✅ ucghor session কাজ করছে (কোনো টাকা খরচ হয়নি)' : '❌ Session কাজ করছে না — আবার login করে নতুন session বসান' });
+      } catch (e) { return sendJson(res, 200, { ok: false, message: 'ucghor-এ যোগাযোগ হয়নি: ' + String(e.message || e).slice(0, 120) }); }
+    }
+    if (req.method === 'POST' && pathname === '/api/admin/supplier/retry') {
+      const body = await readJson(req, 4096);
+      const u = usersDb.users[String(body.userId || '')];
+      const o = u && (u.orders || []).filter(function (x) { return x.id === String(body.orderId || ''); })[0];
+      if (!o) return sendJson(res, 404, { error: 'অর্ডার পাওয়া যায়নি' });
+      if (o.status !== 'Pending') return sendJson(res, 400, { error: 'অর্ডার ইতিমধ্যে ' + o.status });
+      await processSupplierOrder(u, o);
+      return sendJson(res, 200, { ok: true, status: o.status, supplier: o.supplier || null });
     }
     if (req.method === 'GET' && pathname === '/api/admin/config') {
       return sendJson(res, 200, currentView());
